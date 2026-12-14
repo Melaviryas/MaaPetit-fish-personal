@@ -1,6 +1,5 @@
 import { useAccountStateStore } from '@/stores/accountStateStore';
 import { useFishingOverlaySync } from '@/hooks/useFishingOverlaySync';
-import { useWindowPinSync } from '@/hooks/useWindowPinSync';
 import {
   initializeExploration,
   monitorExploration,
@@ -18,7 +17,7 @@ import {
 } from '@/stores/appStore';
 import { ShellProvider } from '@/components/shell/ShellContext';
 import { DesktopAppShell } from '@/components/shell/DesktopAppShell';
-import { DesktopMainWorkspace } from '@/components/shell/DesktopMainWorkspace';
+import { FishWorkspace as DesktopMainWorkspace } from '@/components/shell/FishWorkspace';
 import type { BadPathType } from '@/components';
 import {
   autoLoadInterface,
@@ -164,7 +163,6 @@ function App() {
   useEffect(() => monitorIdleRelease(), []);
   const [loadingState, setLoadingState] = useState<LoadingState>('loading');
   useFishingOverlaySync(loadingState === 'success');
-  useWindowPinSync(loadingState === 'success');
   useEffect(() => {
     if (loadingState !== 'success' || !isTauri()) return;
     const runLogMaintenance = async () => {
@@ -567,9 +565,9 @@ function App() {
       }
 
       // 应用配置
-      const migratedFlows = config.instances.length || config.recentlyClosed?.length
-        ? importConfig(config)
-        : [];
+      if (config.instances.length > 0) {
+        importConfig(config);
+      }
 
       // 初始化匿名遥测（仅当 interface 声明了 telemetry.sentry.dsn 且非调试 / 开发版本）
       // 即便用户当前关闭，也传入配置以便后端缓存，用户在设置中开启时无需重启
@@ -582,7 +580,7 @@ function App() {
         void initTelemetry({
           dsn: sentryCfg.dsn,
           enabled: config.settings.helpImproveSoftware ?? true,
-          routeTelemetryEnabled: false,
+          routeTelemetryEnabled: config.settings.helpImproveRouteTelemetry ?? true,
           release: `MXU@${mxuVersion}+${appName}@${appVersion}`,
           environment: sentryCfg.environment ?? channel,
           tracing: sentryCfg.tracing ?? true,
@@ -809,12 +807,6 @@ function App() {
       setLoadingState('success');
       // 完成配置加载后，允许后续状态变更自动保存
       setConfigPersistenceReady(true);
-      if (migratedFlows.length > 0) {
-        if (isTauri()) flushSaveConfig();
-        toast.warning(t('config.spotFishingRetired', { names: migratedFlows.join(', ') }), {
-          duration: 12000,
-        });
-      }
       // 白名单环境与客户端配置摘要：写入会话日志，导出时再由 Rust 写入清单。
       void collectRuntimeDiagnosticContext()
         .then((snapshot) => logClientDiagnosticContext(snapshot))

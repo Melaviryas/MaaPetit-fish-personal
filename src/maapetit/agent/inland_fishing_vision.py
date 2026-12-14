@@ -16,6 +16,7 @@ from collections.abc import Iterable, Sequence
 import math
 
 import cv2
+from maapetit.agent import personal
 import numpy as np
 
 from maapetit.agent.coastal_ai import get_fish_detector
@@ -254,7 +255,7 @@ def filter_castable_inland_fishes(
     ranked = select_fish_shadows(list(fishes), target_quality=target_quality)
     out: list[FishShadow] = []
     for fish in ranked:
-        if not (fish.cy >= INLAND_FISH_MIN_Y and fish.dist_to_player <= INLAND_FISH_MAX_DIST_PX):
+        if not (fish.cy >= INLAND_FISH_MIN_Y and fish.dist_to_player <= personal.number("candidate",INLAND_FISH_MAX_DIST_PX)):
             continue
         if any(math.hypot(fish.cx - zx, fish.cy - zy) <= SKIP_ZONE_RADIUS_PX for zx, zy in active_zones):
             continue
@@ -339,11 +340,11 @@ def is_ready_to_cast_inland(fish: FishShadow, *, water_mask: Frame | None = None
     """Return True when the fish is inside the asymmetric cast band (tight upper for sunken ponds, unclipped lower)."""
     if is_fish_separated_by_land_barrier(fish, water_mask):
         return False
-    if fish.cy >= INLAND_READY_MIN_Y and fish.dist_to_player <= INLAND_READY_MAX_DIST_PX:
+    if fish.cy >= INLAND_READY_MIN_Y and fish.dist_to_player <= personal.number("normal",INLAND_READY_MAX_DIST_PX):
         return True
-    if fish.cy >= INLAND_SIDE_READY_MIN_Y and fish.dist_to_player <= INLAND_SIDE_READY_MAX_DIST_PX:
+    if fish.cy >= INLAND_SIDE_READY_MIN_Y and fish.dist_to_player <= personal.number("side",INLAND_SIDE_READY_MAX_DIST_PX):
         return True
-    return fish.cy >= INLAND_LOWER_READY_MIN_Y and fish.dist_to_player <= INLAND_LOWER_READY_MAX_DIST_PX
+    return fish.cy >= INLAND_LOWER_READY_MIN_Y and fish.dist_to_player <= personal.number("lower",INLAND_LOWER_READY_MAX_DIST_PX)
 
 
 def inland_cancel_cooldown_s(cancel_reason: str | None) -> float:

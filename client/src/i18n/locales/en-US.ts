@@ -2,11 +2,6 @@ export default {
   handbook: {
     advancedIslet: "Advanced",
     notVisited: "Not Visited",
-    fruitIndexPill: "Fruit Index",
-    flowerColorPill: "Flower Colors",
-    recipeCollectionPill: "Recipes",
-    creatureCollectionPill: "Creatures",
-    isletVisitPill: "Islets Visited",
     "candidateFormula": "Candidate formula",
     "freeCooking": "Free cooking",
     "isletTierEstimate": "This islet’s rates are unverified. The chart shows the usual distribution.",
@@ -329,37 +324,6 @@ export default {
     "publishHint": "Check the details in game before posting. You can manage your own posts from this device.",
     "batchNames": "Item names (1–15 characters each, up to 50)",
     "batchHint": "One per line or comma-separated; duplicates are removed",
-    "catalog": {
-      "checking": "Checking item names against the catalog…",
-      "mismatchTitle": "The following item names do not match the catalog. Click a suggestion to correct:",
-      "clickToCorrect": "Replace with:",
-      "noSuggestions": "No close catalog match found; please verify the full in-game name.",
-      "invalidSubmitHint": "{{count}} item name(s) do not match the catalog. Please correct them above before publishing.",
-      "suggestionsLabel": "Suggested item names"
-    },
-    "ocr": {
-      "captureNow": "Read from game",
-      "capturing": "Recognizing…",
-      "hotkeyLabel": "Hotkey: {{hotkey}}",
-      "pressAnyKey": "Press a key (Esc to cancel)",
-      "hotkeyOn": "Hotkey on",
-      "hotkeyOff": "Hotkey off",
-      "hint": "Stand near a Glenn Shop item showing the Buy prompt and press {{hotkey}} to append it on a new line.",
-      "captured": "Captured item: {{name}}",
-      "duplicate": "\"{{name}}\" is already in the list",
-      "noItemFound": "No shop item name detected on screen. Stand near an item showing the Buy prompt and try again.",
-      "failed": "Failed to capture the game window. Make sure the game is open and not minimized.",
-      "hotkeyUpdated": "Capture hotkey set to {{hotkey}}",
-      "hotkeyFailed": "Could not register global hotkey {{hotkey}} (it may conflict with another app). Click to change it.",
-      "errors": {
-        "maaUnavailable": "Recognition engine is not initialized yet. Please try again shortly.",
-        "toolkitUnavailable": "Window discovery library is unavailable (missing MaaToolkit runtime).",
-        "windowNotFound": "Could not find a running Petit Planet game window.",
-        "captureFailed": "Failed to capture the game window. Make sure it is not minimized.",
-        "resourceNotFound": "Built-in OCR model directory was not found. Please verify installation files.",
-        "recognitionFailed": "OCR recognition failed. Please try again."
-      }
-    },
     "friendRow": "Friend prices · group {{count}}",
     "removeRow": "Remove row",
     "addFriend": "Add friend prices",
@@ -470,7 +434,6 @@ export default {
     workbenchSaveFailed: 'Collection progress could not be saved. Your changes may be lost when the app closes.',
     confirm: 'Confirm',
     cancel: 'Cancel',
-    done: 'Done',
     undo: 'Undo',
     save: 'Save',
     delete: 'Delete',
@@ -513,26 +476,9 @@ export default {
     close: 'Close',
   },
 
-  // Main window pin
-  windowPin: {
-    title: 'Keep on top',
-    pinned: 'Pinned on top',
-    enable: 'Always on top',
-    hint: 'Floats above the game in windowed or borderless fullscreen. Exclusive fullscreen is owned by the system and cannot be covered.',
-    clickThrough: 'Click through while pinned',
-    clickThroughHint: 'Clicks pass straight to the game underneath (placing crops, tapping friendship prompts). Only applies while pinned.',
-    opacity: 'Opacity',
-    altTitle: 'Pinned windows click through by default',
-    altHintBefore: 'Hold',
-    altHintAfter: 'to interact with it temporarily (drag, adjust opacity, unpin). Click-through resumes as soon as you release it.',
-    noPersistHint: 'The pin and opacity are not saved — restarting resets them.',
-    clickThroughRemembered: 'The click-through toggle is remembered.',
-  },
-
   // Settings
   settings: {
     title: 'Settings',
-    autoSaveHint: 'All changes saved automatically',
     appearance: 'Appearance',
     aiAssistant: 'AI Assistant',
     hotkeys: 'Hotkeys',
@@ -634,15 +580,18 @@ export default {
     helpImproveSoftware: 'Help Improve the Software',
     helpImproveSoftwareHint:
       'Send crash reports, task statistics, and relevant logs and error screenshots from failed tasks to Sentry for troubleshooting. Logs and screenshots may contain game account information. You can turn this off at any time.',
-    helpImproveDiagnostics: 'Error & Crash Diagnostics',
+    helpImproveDiagnostics: 'Error & Runtime Diagnostics',
     helpImproveDiagnosticsHint:
-      'Send crash stacks, task traces, and failure logs/screenshots (with bottom-right UID masked) for troubleshooting.',
-    helpImproveUsageTelemetry: 'Anonymous Usage & Performance Telemetry',
-    helpImproveUsageTelemetryHint:
-      'Report PII-free task outcomes, fishing/logging efficiency, and display/inference backend stats (at most 24 events/day per device, no UID or paths).',
-    helpImproveCoastalSamples: 'Visual Scene Sampling',
+      'Send crash reports, task statistics, and failure logs/screenshots (with UID masked) to Sentry for troubleshooting.',
+    helpImproveRouteTelemetry: 'Route & Coordinate Tuning',
+    helpImproveRouteTelemetryHint:
+      'Report waypoint arrival offsets, unstuck events, and pickup interaction stats to analyze stuck spots and fine-tune route coordinates.',
+    helpImproveCoastalSamples: 'Coastal & Weather Visual Sampling',
     helpImproveCoastalSamplesHint:
-      'Occasionally upload UID-masked key frames during fishing and white-line route tasks (at most 8/day per device, prioritizing misses and dark scenes) to improve fish shadow and white-line vision models.',
+      'Occasionally upload UID-masked coastal screenshots during coastal fishing patrol (at most 5/day per device) to improve weather, lighting, and fish shadow recognition.',
+    helpImproveBlessingStats: 'Eureka Statistics',
+    helpImproveBlessingStatsHint:
+      'Anonymously report max-level color counts and Bling farming yields to verify iridescent rates and optimize recommendations, without UID or device info.',
     helpImproveSoftwareDisabledHint:
       'Anonymous data reporting is disabled in debug / development builds.',
     maxLogsPerInstance: 'Max logs per instance',
@@ -662,10 +611,7 @@ export default {
     fishingOverlayHint: 'Display a translucent live fishing report HUD above the game window. Excluded from capture so CV recognition and auto clicks remain unaffected.',
     fishingOverlayShowMode: 'Visibility',
     fishingOverlayShowWhenFishing: 'Only while fishing',
-    fishingOverlayShowAlways: 'Always while game is running',
-    fishingOverlayGameOnlyHint: 'Automatically shown only while the game window is open and not minimized. Use desktop preview to adjust appearance before launching.',
-    fishingOverlayStartPreview: 'Desktop preview',
-    fishingOverlayStopPreview: 'Stop preview',
+    fishingOverlayShowAlways: 'Always visible (preview)',
     fishingOverlayPosition: 'Overlay Position',
     fishingOverlayPosTopLeft: 'Top Left',
     fishingOverlayPosTopCenter: 'Top Center',
@@ -1080,7 +1026,7 @@ export default {
     collapse: 'Collapse panels above',
     scrollToLogs: 'View logs',
     freeOpenSourceNotice:
-      '[Free & Open-Source Notice] MaaPetit is 100% free and open-source and is never sold by the authors. If you paid for it, request a refund and report the seller immediately! Repo: https://github.com/architect9331/MaaPetit · Official QQ Groups: 1131051992 / 1139251633 / 1129074063 / 1140330401',
+      '[Free & Open-Source Notice] MaaPetit is 100% free and open-source and is never sold by the authors. If you paid for it, request a refund and report the seller immediately! Repo: https://github.com/architect9331/MaaPetit · Official QQ Groups: 1131051992 / 1139251633 / 1129074063',
     // Log messages
     messages: {
       // Connection messages
@@ -1155,7 +1101,7 @@ export default {
     freeNoticeTitle: 'Free & Open-Source Statement',
     freeNoticeBody:
       'MaaPetit is 100% free and open-source. The authors never sell it on any marketplace or via paid activation keys. If you paid to obtain this software, please request a refund and report the seller immediately!',
-    freeNoticeChannels: 'Official QQ groups: 1131051992 / 1139251633 / 1129074063 / 1140330401 · Official repository:',
+    freeNoticeChannels: 'Official QQ groups: 1131051992 / 1139251633 / 1129074063 · Official repository:',
     freeNoticeMirrorNote:
       'Note: MirrorChyan is only an optional third-party high-speed download mirror. MaaPetit itself is completely free and unaffiliated with any reseller.',
   },
@@ -1306,7 +1252,6 @@ export default {
 
   // Config self-heal notices
   config: {
-    spotFishingRetired: 'Removed Spot Auto-Fishing from: {{names}}. If it was selected and no other regular task could run, helper actions and schedules were disabled. Review before re-enabling them.',
     recoveredFromBackup:
       'The config file was corrupted and has been restored from the {{time}} backup',
     recoveryFailed:
@@ -1936,7 +1881,7 @@ export default {
     freeNoticeBody:
       'MaaPetit is 100% free and open-source. The authors never sell it on any marketplace or via paid activation keys. If you paid to obtain this software, please request a refund and report the seller immediately!',
     freeNoticeChannels:
-      'Official repository: https://github.com/architect9331/MaaPetit · Official QQ groups: 1131051992 / 1139251633 / 1129074063 / 1140330401',
+      'Official repository: https://github.com/architect9331/MaaPetit · Official QQ groups: 1131051992 / 1139251633 / 1129074063',
     freeNoticeMirrorNote:
       'Note: MirrorChyan is only an optional third-party high-speed download mirror. MaaPetit itself is completely free and unaffiliated with any reseller.',
     disclaimerBody:
@@ -1951,6 +1896,8 @@ export default {
     groupMarketTitle: "Glenn's Market Price Check",
     groupMarketDetail:
       'Run separately after 12:00 / 20:00 price refreshes to auto-sell above your target ratio',
+    groupFishingTitle: 'Spot Auto-Fishing',
+    groupFishingDetail: 'Face water with a rod equipped to auto-cast, detect bites, and reel in',
     preparePrompt: 'Before starting, please verify:',
     prepareItem1:
       'Keep the game at 16:9 (1920×1080 or 1280×720 windowed/borderless recommended) and disable HDR and filter overlays.',
@@ -1968,7 +1915,7 @@ export default {
     welcomeTitle: 'Welcome to MaaPetit',
     welcomeSubtitle: 'Desktop automation & farming planner for Petit Planet. Finish {{count}} steps to get started.',
     githubRepo: 'Official GitHub Repo',
-    qqGroup: 'Official QQ Groups: 1131051992 / 1139251633 / 1129074063 / 1140330401',
+    qqGroup: 'Official QQ Groups: 1131051992 / 1139251633 / 1129074063',
     agreeContinue: 'Agree & Continue',
     createQueueTitle: 'Create Your First Task Queue',
     recommended: 'Recommended',
@@ -2182,6 +2129,7 @@ export default {
     foregroundOnlyDetailHint:
       'Currently in Background Mode, but this task requires foreground input/camera control. Switch "When Game Loses Focus" back to Auto-Pause or Refocus Game in Settings.',
     foregroundSkippedLog: '"{{taskName}}" requires foreground mode and was skipped in Background Mode',
+    fishingBusy: 'Fishing is currently running. Please stop it first.',
     wardrobeBusy: 'Wardrobe scan is currently running. Please stop it first.',
     untitledWindow: '(Untitled)',
     helpTipLabel: 'Details',
@@ -2238,6 +2186,8 @@ export default {
         "Glenn's Market task incomplete: confirm Glenn's Market is unlocked and Map/Interact keybinds match the game.",
       galactic_bazaar_daily:
         'Galactic Bazaar daily incomplete: confirm Galactic Bazaar is unlocked and travelable on the map.',
+      fishing_spot:
+        'Spot Auto-Fishing interrupted: stand facing water with a rod equipped and ensure backpack space is available.',
     },
   },
 
@@ -2336,9 +2286,6 @@ export default {
     multiRecipeAddTitle: 'Add to multi-color mix',
     multiRecipeRemoveTitle: 'Remove from mix',
     multiRecipeReset: 'Single Recipe',
-    breedingChartLabel: '{{family}} breeding chart',
-    breedingChartSelectRecipe: 'Select recipe: {{name}}',
-    breedingChartRarityLegend: 'Line rarity',
     hubParentTag: 'Shared',
     quantityConstraintTitle: 'Quantity & Solver Constraints',
     quantityLimitLabel: 'Max',
@@ -2439,13 +2386,6 @@ export default {
     formKing: '2×2 Dream King',
     formRadiant: 'Radiant King Inducer',
     otherCropShort: 'Other',
-    cellGiant: 'Giant',
-    cellAlien: 'Alien',
-    cellEmpty: 'Empty',
-    cellPending: 'Target',
-    cellKingShort: 'King',
-    cellGiantShort: 'Giant',
-    cellAlienShort: 'Alien',
     formGiantDesc: '≥3 adjacent same crops grant +10 Giant weight (+5 per neighbor), but raise pest risk—water daily or assign Yunguo / Mian Duoli.',
     formAlienDesc: 'Checkerboard mixed planting: +5 Alien weight per different neighbor, -20 pest risk at ≥3 different neighbors, plus +10 Alien weight if fertilized.',
     formKingDesc: 'Unlocked at Lv.6: keep 1 mature Giant and 1 mature Alien of the same crop inside a 2×2 square so the remaining same-crop tile can mature into a Dream King.',
@@ -2599,7 +2539,6 @@ export default {
       settings: 'Settings',
       expandSidebar: 'Expand sidebar',
       collapseSidebar: 'Collapse sidebar',
-      newInstance: 'New Flow',
       running: 'Running',
     },
     status: {
@@ -2614,8 +2553,6 @@ export default {
       logsDrawer: 'Execution Logs',
       expandLogs: 'Expand logs',
       collapseLogs: 'Collapse logs',
-      selectedRunInOrder: '{{selected}}/{{total}} selected · Run in order',
-      completedProgress: 'Completed {{completed}}/{{total}}',
     },
     hotkey: {
       recording: 'Press a key...',

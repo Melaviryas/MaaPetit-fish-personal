@@ -8,7 +8,9 @@ import { toast } from 'sonner';
 const PROTOCOL_SEGMENT = 'tab-sharing';
 const CURRENT_VERSION = 'v1';
 
+import {isFish,read,specific,type Values} from './fishPersonal';
 export interface TabExportPayload {
+  personal?: Values;
   controllerName?: string;
   resourceName?: string;
   selectedTasks: SavedTask[];
@@ -302,13 +304,15 @@ export async function buildTabConfigExportText(
     preActions: instance.preActions,
   };
 
-  const wire = encodePayload(payload);
+  const task = instance.selectedTasks[0];
+  const enhanced = projectName==='MaaPetit' && task && isFish(task.taskName) && instance.selectedTasks.length===1;
+  const wire = {...encodePayload(payload),personal:enhanced?specific(task.taskName,read(task.id)):undefined};
   const jsonStr = JSON.stringify(wire);
   const compressed = await compress(jsonStr);
   const base64 = toBase64Url(compressed);
   const tabNameEncoded = encodeURIComponent(instance.name);
 
-  const dataLine = `${projectName}://${PROTOCOL_SEGMENT}/${CURRENT_VERSION}/${tabNameEncoded}/${base64}`;
+  const dataLine = `${projectName}://${PROTOCOL_SEGMENT}/${enhanced?'v2':CURRENT_VERSION}/${tabNameEncoded}/${base64}`;
   const hintLine = hint ?? `[MXU] ${projectName} · ${instance.name}`;
   return footer ? `${hintLine}\n${dataLine}\n${footer}` : `${hintLine}\n${dataLine}`;
 }
@@ -402,7 +406,7 @@ export async function importTabConfigFromText(
   }
 
   const version = parts[0];
-  if (version !== CURRENT_VERSION) {
+  if (version !== CURRENT_VERSION && version !== 'v2') {
     throw createImportError('unsupported_version');
   }
 
@@ -413,8 +417,9 @@ export async function importTabConfigFromText(
   try {
     const compressed = fromBase64Url(base64Data);
     const jsonStr = await decompress(compressed);
-    const wire: WirePayload = JSON.parse(jsonStr);
+    const wire: WirePayload & {personal?: Values} = JSON.parse(jsonStr);
     payload = decodePayload(wire);
+    if(version==='v2')payload.personal=wire.personal;
   } catch {
     throw createImportError('invalid_format');
   }

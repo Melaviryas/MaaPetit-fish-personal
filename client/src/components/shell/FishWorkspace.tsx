@@ -1,0 +1,176 @@
+import {useState,useEffect} from 'react';
+import {Plus,Download,Upload,RotateCcw,ArrowUp,ArrowDown,Pencil,Copy,Trash2,Map as MapIcon,X} from 'lucide-react';
+import {toast} from 'sonner';
+import {useAppStore} from '@/stores/appStore';
+import {generateId,initializeAllOptionValues} from '@/stores/helpers';
+import {GAME_ICONS} from '@/assets/gameIcons';
+import diagram from '@/assets/summit.webp';
+import {LogsPanel} from '@/components/LogsPanel';
+import {SwitchTrack} from '@/components/ui/SwitchTrack';
+import {useShell} from './ShellContext';
+import {MobileNavTrigger} from './MobileNavTrigger';
+import {modes,isFish,limits,fields,read,save,shared,specific,type Field,type Value,type Values} from '@/utils/fishPersonal';
+import {importTabConfigFromFile,importTabConfigFromClipboard,exportWithToast,exportFileWithToast} from '@/utils/tabExportImport';
+import type {SavedTask} from '@/types/config';
+
+const help:Record<string,string>={
+ fishing_spot:'站在水边面向鱼塘，准备好鱼竿。固定蓄力时关闭动态瞄准，短抛建议 0.20 秒，中抛 0.35 秒，远抛 0.65 秒。',
+ fishing_coastal:'在开阔的海岸启动，尽量避开建筑物。启用自动复位后，寻岸失败或无鱼获超时时先尝试复位。',
+ fishing_inland_lake:'站在单条白线上，面向巡逻方向。根据游戏日照时间设置日出、日落，在白线尽头掉头或停止。',
+ fishing_bazaar_bridge:'在星空街市的桥角附近启动。按 H 形路线依次巡逻，开启避让后会跳过其他玩家正在垂钓的区域。',
+ fishing_summit:'道路铺设要求\n路面：耕种土路\n印花：绿茵场\n道路宽度：2 格\n正常道路：双纵向白线\n道路终点：2×2 双排 T 形，竖脚朝向道路内部\n楼梯及斜坡：无需铺设印花\n具体铺设方式请点击「示意图」查看。\n\n站在两条白线之间，面向道路启动。首次运行请步行测试并观察楼梯和两端掉头。'
+};
+const btn='mp-btn mp-btn-sm shrink-0 disabled:opacity-40';
+const input='px-2 h-8 text-[13px] rounded-lg border border-border bg-bg-panel text-text-primary disabled:opacity-45';
+const row='flex items-center gap-3 min-h-12 border-b border-border py-2 justify-between';
+const descriptions:Record<string,string>={fishing_summit:'双白线居中 · 断线直行 · 双排 T 形终点',fishing_inland_lake:'原版单白线 · 自动靠岸 · 白线终点动作',fishing_coastal:'沿岸巡逻 · 绕过码头 · 自动复位',fishing_spot:'原地抛竿 · 手动接管 · 自动收竿',fishing_bazaar_bridge:'H 形巡逻 · 桥角定位 · 玩家避让'};
+function legacy(task:SavedTask){
+ const v:Values={};
+ for(const [k,o] of Object.entries(task.optionValues||{})){
+  if(o.type==='select'){
+   if(k.endsWith('_RouteEndMode'))v.route_end_mode=o.caseName;
+   if(k.endsWith('_PierBypassMode'))v.pier_bypass_mode=o.caseName;
+   if(k.endsWith('_CastHold'))v.cast_hold=Number(o.caseName);
+  }
+  if(o.type==='input'&&k.endsWith('_SunHours'))Object.assign(v,o.values);
+  if(o.type==='switch'&&k.endsWith('_AvoidCompetition'))v.avoid_competition=o.value;
+  if(o.type==='switch'&&k.endsWith('_AutoRecover'))v.auto_recover=o.value;
+ }
+ return v;
+}
+function Numeric({value,min,max,step=1,disabled,onChange}:{value:number,min:number,max:number,step?:number,disabled?:boolean,onChange:(n:number)=>void}){
+ const [draft,setDraft]=useState(String(value));
+ useEffect(()=>setDraft(String(value)),[value]);
+ return <input className={input+' w-24'} disabled={disabled} type="number" min={min} max={max} step={step} value={draft}
+ onChange={e=>{setDraft(e.target.value);if(e.target.value!==''&&e.target.validity.valid)onChange(e.target.valueAsNumber)}}
+ onBlur={()=>setDraft(String(value))}/>;
+}
+export function FishWorkspace(){
+ const {setToolbarSlotEl,logsOpen,toggleLogs}=useShell();
+ const all=useAppStore(s=>s.instances),active=useAppStore(s=>s.activeInstanceId),pi=useAppStore(s=>s.projectInterface);
+ const store=useAppStore.getState;
+ const list=all.filter(i=>!i.selectedTasks.length||i.selectedTasks.some(t=>isFish(t.taskName)));
+ const running=all.find(i=>i.isRunning);
+ const inst=running||list.find(i=>i.id===active)||list[0];
+ const task=inst?.selectedTasks.find(t=>isFish(t.taskName)),mode=task?.taskName||'',id=task?.id||'';
+ const [page,setPage]=useState(1),[modal,open]=useState(''),[title,setTitle]=useState(''),[paused,pause]=useState(false);
+ const [,refresh]=useState(0);
+ useEffect(()=>{if(inst&&inst.id!==active)store().setActiveInstance(inst.id)},[inst?.id,active,store]);
+ useEffect(()=>{setPage(1);open('')},[inst?.id]);
+ useEffect(()=>{const listener=(e:Event)=>pause((e as CustomEvent).detail);window.addEventListener('fish-pause',listener);return()=>window.removeEventListener('fish-pause',listener)},[]);
+ const g=shared(),s=specific(mode,{...(task?legacy(task):{}),...read(id)});
+ const summit=mode==='fishing_summit',spot=mode==='fishing_spot',bridge=mode==='fishing_bazaar_bridge';
+ const status=running?(paused?'已暂停':'正在运行'):'停止';
+ const fixed=spot&&(g.cast_strategy==='fixed'||!g.auto_aim);
+ function write(key:string,obj:Values){save(key,obj);refresh(n=>n+1)}
+ function set(k:string,v:Value){if(!page)write('common',{...g,[k]:v});else write(id,{...s,[k]:v})}
+ function add(m:string,name:string,values:Values={},blankId?:string){
+   if(store().instances.some(x=>x.isRunning))return;
+   const def=pi?.task.find(t=>t.name===m);
+   if(m&&!def){toast.error('当前资源中没有该钓鱼任务');return}
+   const key=blankId||store().createInstance(name,true,{blank:true});
+   if(def){
+     const taskId=generateId();
+     save(taskId,specific(m,values));
+     const optionValues=initializeAllOptionValues(def.option||[],pi?.option||{});
+     store().updateInstance(key,{selectedTasks:[{id:taskId,taskName:m,enabled:true,optionValues,expanded:true}]});
+   }
+   store().setActiveInstance(key);open('');
+ }
+ async function load(file:boolean){
+  open('');
+  try{
+   const result=await (file?importTabConfigFromFile:importTabConfigFromClipboard)('MaaPetit');
+   if(!result)return;
+   const {selectedTasks,preActions,personal}=result.payload;
+   const tasks=selectedTasks.filter(t=>t.enabled);
+   if(preActions?.length||tasks.length!==1||!isFish(tasks[0].taskName)||selectedTasks.some(t=>!isFish(t.taskName)&&t.taskName!=='close_game'))
+    throw Error('仅支持单个钓鱼任务，不能导入其他任务或前置程序。');
+   const item=tasks[0];
+   add(item.taskName,result.tabName||modes[item.taskName],personal||legacy(item));
+   toast.success('已导入独立方案，通用设置保持不变。实际模式：'+modes[item.taskName]);
+  }catch(e){toast.error(e instanceof Error&&e.message.includes('仅支持')?e.message:'导入失败，请检查项目名、版本和文件格式。')}
+ }
+ function output(file:boolean){
+   if(!inst||!task)return;
+   save(id,s);
+   (file?exportFileWithToast:exportWithToast)({...inst,selectedTasks:[task],preActions:[]},'MaaPetit','MaaPetit · '+inst.name,'',{success:'方案已导出',failed:'导出失败'},pi?.option);
+   open('');
+ }
+ const group:Field[]=[];
+ if(!bridge){
+   group.push(['target_quality','鱼影目标策略','all',{all:'全部鱼影',gold_priority:'金边优先',gold_only:'仅金边'}]);
+   const styles:Record<string,string>={flick_cast:'甩狙',center_recheck:'落点复核微调'};
+   if(spot)styles.fixed='固定蓄力';
+   group.push(['cast_strategy','抛竿策略','center_recheck',styles]);
+   if(spot&&g.cast_strategy!=='fixed')group.push(['auto_aim','自动瞄准鱼影',true]);
+   if(!fixed)group.push(['verify','松手前落点复核',true]);
+   if(!spot)group.push(['speed','巡逻奔跑模式','smart',{walk:'步行',smart:'智能控速',fast:'全程加速'}]);
+ }
+ group.push(['auto_eat','饥饿值为 0 时自动吃食物',true],['record_harvest','统计钓获鱼类名称',true],['auto_radiant_screenshot','焕彩鱼获自动截图（实验功能）',false]);
+ if(!bridge)group.push(['auto_claim_footprints','自动领取络米足迹',false]);
+ const current=page?fields(mode,page===2):group;
+ function toggle(k:string,v:boolean,label:string){return <button type="button" role="switch" aria-label={label} aria-checked={v} onClick={()=>set(k,!v)} className="inline-flex items-center gap-2"><SwitchTrack checked={v}/></button>}
+ function reset(full:boolean){
+   const out={...s};for(const [k,,v] of current)out[k]=v;
+   write(id,full?specific(mode):out);open('');
+ }
+ const newOptions=(blankId?:string)=><div className="grid gap-2">{Object.entries(modes).map(([m,n])=><button key={m} className={btn} onClick={()=>add(m,n,{},blankId)}>{n}</button>)}</div>;
+ return <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-bg-canvas text-text-primary text-[13px]">
+ <header className="mp-page-header flex items-center gap-2 overflow-x-auto"><MobileNavTrigger/>
+ <button disabled={!!running} className={btn} onClick={()=>open('新建方案')}><Plus size={15}/>新建方案</button>
+ <button disabled={!!running} className={btn} onClick={()=>open('导入')}><Download size={15}/>导入</button>
+ <button disabled={!task} className={btn} onClick={()=>open('导出')}><Upload size={15}/>导出</button>
+ <div className="border-l border-border pl-3 flex" ref={setToolbarSlotEl}/></header>
+ <div className="min-h-0 flex-1 flex overflow-hidden">
+ <aside className="w-[28%] min-w-44 max-w-80 border-r border-border p-3 overflow-auto space-y-2">
+ {list.map((i,j)=>{
+  const active=i.id===inst?.id,m=i.selectedTasks.find(t=>isFish(t.taskName))?.taskName||'';
+  function move(delta:number){store().reorderInstances(all.indexOf(i),all.indexOf(list[j+delta]))}
+  return <div key={i.id} className={'rounded-xl border p-3 '+(active?'bg-[var(--mp-accent-soft)] border-[var(--mp-selected-border)]':'border-border bg-bg-panel')}>
+   <button disabled={!!running} className="w-full text-left flex gap-2 items-center" onClick={()=>store().setActiveInstance(i.id)}>
+    <img src={GAME_ICONS.fish} className="w-6 h-6"/><span className="min-w-0 flex-1 truncate font-semibold">{i.name}</span>{active&&<span className="text-xs text-accent">{status}</span>}</button>
+   <div className="mt-1 text-xs text-text-muted">{modes[m]||'未选择模式'}</div>
+   {active&&!running&&<div className="flex flex-wrap gap-1 pt-2">
+    <button title="重命名" className="mp-icon-btn" onClick={()=>{setTitle(i.name);open('重命名')}}><Pencil size={14}/></button>
+    <button title="复制" className="mp-icon-btn" onClick={()=>add(m,i.name+' 副本',s)}><Copy size={14}/></button>
+    <button title="上移" className="mp-icon-btn" disabled={!j} onClick={()=>move(-1)}><ArrowUp size={14}/></button>
+    <button title="下移" className="mp-icon-btn" disabled={j===list.length-1} onClick={()=>move(1)}><ArrowDown size={14}/></button>
+    <button title="删除" className="mp-icon-btn" onClick={()=>open('删除方案')}><Trash2 size={14}/></button>
+   </div>}
+  </div>})}</aside>
+ <section className="flex-1 min-w-0 flex flex-col bg-bg-panel">
+ {!task?<div className="m-auto space-y-4"><b>选择钓鱼模式</b>{newOptions(inst?.id)}</div>:<>
+ <div className="px-5 pt-4 border-b border-border">
+ <div className="flex items-center gap-2"><img src={GAME_ICONS.fish} className="w-8 h-8"/><b className="text-base truncate">{inst.name}</b><span className="text-accent">{status}</span>
+ <button className={btn+' ml-auto'} onClick={()=>open('使用说明')}>使用说明</button>
+ {summit&&<button className={btn} onClick={()=>open('示意图')}><MapIcon size={14}/>示意图</button>}</div>
+ <p className="text-text-secondary py-2">{descriptions[mode]}</p>
+ <div className="flex gap-5">{['通用设置','方案设置','高级参数'].map((t,i)=><button key={t} className={'py-2 border-b-2 '+(i===page?'text-accent border-accent font-semibold':'border-transparent text-text-secondary')} onClick={()=>setPage(i)}>{t}</button>)}</div></div>
+ <div key={id+page} className="overflow-y-auto flex-1 min-h-0 p-5 pt-3">
+ <fieldset disabled={!!running} className="min-w-0">
+ {!page&&<><b>任务停止条件与通知 · 全部方案共享</b>
+ {limits.map(([key,label,,word])=><div className={row} key={key}><span className="flex-1">{label}</span><Numeric value={Number(g[key])} min={1} max={key==='idle'?999:9999} disabled={!!g[key+'Off']} onChange={n=>set(key,n)}/>{word}{toggle(key+'Off',!!g[key+'Off'],label+word)}</div>)}
+ <h3 className="mt-5 font-semibold">钓鱼策略与统计</h3></>}
+ {current.filter(([k])=>!(k==='cast_hold'&&!fixed||k==='skip_empty'&&fixed||k==='recoveries'&&!s.auto_recover)).map(([k,label,v,opts,max,step])=>{
+ const val=(page?s:g)[k];return <div className={row} key={k}><span className="flex-1">{label}</span>
+ {typeof v==='boolean'?toggle(k,!!val,label):typeof v==='number'?<>
+ <Numeric value={Number(val)} min={Number(opts)} max={max!} step={step} onChange={n=>set(k,n)}/>
+ <span className="text-xs text-text-muted">默认值 {v}</span><button title="恢复默认值" disabled={val===v} className="text-accent disabled:text-text-muted disabled:opacity-40" onClick={()=>set(k,v)}><RotateCcw size={14}/></button></>:
+ typeof opts==='object'?<select className={input} value={String(val==='fixed'&&!spot?'center_recheck':val)} onChange={e=>set(k,e.target.value)}>{Object.entries(opts).map(([x,t])=><option key={x} value={x}>{t}</option>)}</select>:
+ <input className={input} type="time" value={String(val)} onChange={e=>e.target.value&&set(k,e.target.value)}/>}</div>})}
+ {page>0&&<div className="flex gap-2 pt-5 flex-wrap"><button className={btn} onClick={()=>reset(false)}>恢复当前页默认值</button><button className={btn} onClick={()=>open('恢复当前方案默认值')}>恢复当前方案默认值</button></div>}
+ </fieldset></div></>}</section></div>
+ <LogsPanel drawerMode drawerOpen={logsOpen} onToggleDrawer={toggleLogs} drawerHeight={215}/>
+ {modal&&<div className="fixed inset-0 bg-black/40 z-[200] flex items-center justify-center" onClick={()=>open('')}>
+ <div role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()} className="rounded-2xl p-5 bg-bg-panel shadow-xl max-h-[90vh] overflow-auto min-w-72 max-w-[90vw] space-y-4">
+ <div className="flex items-center justify-between"><b>{modal}</b><button onClick={()=>open('')}><X size={16}/></button></div>
+ {modal==='示意图'?<img className="max-h-[72vh]" src={diagram} alt="登峰巡逻终点设计"/>:
+ modal==='使用说明'?<p className="whitespace-pre-wrap max-w-md leading-7">{help[mode]}</p>:
+ modal==='新建方案'?<><button className={btn+' w-full'} onClick={()=>add('','空白方案')}>空白方案</button>{newOptions()}</>:
+ modal==='导入'||modal==='导出'?<div className="flex gap-2">{[true,false].map(f=><button key={String(f)} className={btn} onClick={()=>modal==='导入'?void load(f):output(f)}>{f?'TXT 文件':'剪贴板'}</button>)}</div>:
+ <>{modal==='重命名'?<input autoFocus className={input} value={title} onChange={e=>setTitle(e.target.value)}/>:<p>确认{modal}「{inst.name}」？</p>}
+ <button className={btn+' mp-btn-primary'} disabled={modal==='重命名'&&!title.trim()} onClick={()=>{if(modal==='重命名')store().renameInstance(inst.id,title.trim());else if(modal==='删除方案')store().removeInstance(inst.id);else reset(true);open('')}}>确认</button></>}
+ </div></div>}
+ </div>;
+}

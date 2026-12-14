@@ -1,4 +1,3 @@
-import { migrateSharedTab } from '@/utils/spotFishingMigration';
 import {
   lazy,
   Suspense,
@@ -759,9 +758,7 @@ export function DesktopMainWorkspace() {
           ? await importTabConfigFromFile(projectName)
           : await importTabConfigFromClipboard(projectName);
       if (!result) return;
-      const { tabName } = result;
-      const migration = migrateSharedTab(result.payload, useAppStore.getState());
-      const { payload } = migration;
+      const { tabName, payload } = result;
       const specialTaskDefs = getAllMxuSpecialTasks().map((item) => item.taskDef);
       const specialTaskOptions = getAllMxuSpecialTasksOptions();
       const mergedDefs = [...projectInterface.task, ...specialTaskDefs];
@@ -790,8 +787,7 @@ export function DesktopMainWorkspace() {
         })
         .filter((task): task is SavedTask & { expanded: boolean } => task !== null);
 
-      const displayName = tabName || t('instance.defaultName');
-      const newId = createInstance(displayName, true, { blank: true });
+      const newId = createInstance(tabName || t('instance.defaultName'), true, { blank: true });
       updateInstance(newId, {
         selectedTasks: importedTasks,
         ...(payload.controllerName !== undefined && { controllerName: payload.controllerName }),
@@ -805,11 +801,7 @@ export function DesktopMainWorkspace() {
         setSelectedResource(newId, payload.resourceName);
       }
       setActiveInstance(newId);
-      if (migration.migrated) {
-        toast.warning(t('config.spotFishingRetired', { names: displayName }));
-      } else {
-        toast.success(t('preset.importSuccess', '已导入配置并创建自动流'));
-      }
+      toast.success(t('preset.importSuccess', '已导入配置并创建自动流'));
     } catch (err) {
       const errorType = getImportErrorType(err);
       if (errorType === 'project_mismatch') {
@@ -1329,7 +1321,7 @@ export function DesktopMainWorkspace() {
                   type="button"
                   onClick={handleOpenAddFlowMenu}
                   aria-expanded={addFlowOpen}
-                  title={t('redesign.nav.newInstance', '新建自动流')}
+                  title={t('tabBar.newInstance', '新建自动流')}
                   className={clsx(
                     'h-8 px-2 rounded-[8px] inline-flex items-center gap-1 text-[13px] font-medium transition-colors whitespace-nowrap shrink-0',
                     addFlowOpen
@@ -1338,7 +1330,7 @@ export function DesktopMainWorkspace() {
                   )}
                 >
                   <Plus className="w-3.5 h-3.5 shrink-0" />
-                  <span>{t('redesign.nav.newInstance', '新建自动流')}</span>
+                  <span>{t('tabBar.newInstance', '新建自动流')}</span>
                 </button>
               )}
 
@@ -1520,19 +1512,11 @@ export function DesktopMainWorkspace() {
               {isRunning && runProgress ? (
                 <>
                   <span className="tabular-nums text-[12.5px] text-text-secondary truncate">
-                    {t('redesign.task.selectedRunInOrder', {
-                      selected: enabledCount,
-                      total: tasks.length,
-                      defaultValue: `${enabledCount}/${tasks.length} 已选 · 按顺序执行`,
-                    })}
+                    {enabledCount}/{tasks.length} 已选 · 按顺序执行
                   </span>
                   {!isMobile && (
                     <span className="tabular-nums text-[12px] text-text-muted shrink-0">
-                      {t('redesign.task.completedProgress', {
-                        completed: runProgress.completed,
-                        total: runProgress.total,
-                        defaultValue: `已完成 ${runProgress.completed}/${runProgress.total}`,
-                      })}
+                      已完成 {runProgress.completed}/{runProgress.total}
                     </span>
                   )}
                 </>
@@ -1560,11 +1544,7 @@ export function DesktopMainWorkspace() {
                       ) : null}
                     </span>
                     <span className="tabular-nums">
-                      {t('redesign.mobile.selectedCount', {
-                        selected: enabledCount,
-                        total: tasks.length,
-                        defaultValue: `${enabledCount}/${tasks.length} 已选`,
-                      })}
+                      {enabledCount}/{tasks.length} 已选
                     </span>
                   </button>
 
@@ -1970,7 +1950,7 @@ export function DesktopMainWorkspace() {
             {/* Create new flow (blank / presets / import) */}
             <div className="p-3 space-y-1">
               <div className="px-2 pb-1 text-xs font-semibold text-text-muted">
-                {t('redesign.nav.newInstance', '新建自动流')}
+                {t('tabBar.newInstance', '新建自动流')}
               </div>
               <button
                 type="button"

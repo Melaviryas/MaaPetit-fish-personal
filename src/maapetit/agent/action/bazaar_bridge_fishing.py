@@ -51,6 +51,7 @@ from maapetit.agent.bazaar_fishing_vision import (
     world_delta_to_camera,
     wrap_angle_deg,
 )
+from maapetit.agent import personal
 from maapetit.agent.client_config import parse_custom_param
 from maapetit.agent.coastal_samples import CoastalSampleCollector, submit_aim_samples
 from maapetit.agent.coastal_vision import (
@@ -318,15 +319,11 @@ class BazaarBridgeFishingAction(CustomAction):
         last_sprint_tap: float,
         *,
         want_sprint: bool,
-        vertical_scale: float = 1.0,
-        horizontal_scale: float = 1.0,
     ) -> float:
         """Toggle LShift sprint on or off to match `want_sprint` using the bottom-right glow."""
         if (now_t - last_sprint_tap) < 1.1:
             return last_sprint_tap
-        if _is_sprinting(
-            frame, vertical_scale=vertical_scale, horizontal_scale=horizontal_scale
-        ) == want_sprint:
+        if _is_sprinting(frame) == want_sprint:
             return last_sprint_tap
         adapter.check()
         adapter._down(_LSHIFT_BINDING)
@@ -519,20 +516,8 @@ class BazaarBridgeFishingAction(CustomAction):
                             and st_ex.water_right_ratio < 0.04
                         ):
                             _release_move_keys()
-                            if _is_sprinting(
-                                frame,
-                                vertical_scale=getattr(runtime, "capture_vertical_scale", 1.0),
-                                horizontal_scale=getattr(runtime, "capture_horizontal_scale", 1.0),
-                            ):
-                                self._set_sprint(
-                                    adapter,
-                                    frame,
-                                    now_m,
-                                    0.0,
-                                    want_sprint=False,
-                                    vertical_scale=getattr(runtime, "capture_vertical_scale", 1.0),
-                                    horizontal_scale=getattr(runtime, "capture_horizontal_scale", 1.0),
-                                )
+                            if _is_sprinting(frame):
+                                self._set_sprint(adapter, frame, now_m, 0.0, want_sprint=False)
                             return BazaarPose(
                                 x=last_pose.x,
                                 y=target_y,
@@ -557,20 +542,8 @@ class BazaarBridgeFishingAction(CustomAction):
 
                 if abs(dx_w) <= tol_x and abs(dy_w) <= tol_y:
                     _release_move_keys()
-                    if _is_sprinting(
-                        frame,
-                        vertical_scale=getattr(runtime, "capture_vertical_scale", 1.0),
-                        horizontal_scale=getattr(runtime, "capture_horizontal_scale", 1.0),
-                    ):
-                        self._set_sprint(
-                            adapter,
-                            frame,
-                            now_m,
-                            0.0,
-                            want_sprint=False,
-                            vertical_scale=getattr(runtime, "capture_vertical_scale", 1.0),
-                            horizontal_scale=getattr(runtime, "capture_horizontal_scale", 1.0),
-                        )
+                    if _is_sprinting(frame):
+                        self._set_sprint(adapter, frame, now_m, 0.0, want_sprint=False)
                     return pose
 
                 # Track metric progress for obstacle/NPC dodge.
@@ -621,23 +594,11 @@ class BazaarBridgeFishingAction(CustomAction):
                 if allow_sprint and (now_m - start) >= 0.12 and (held_x is not None or held_y is not None):
                     if dist > 165.0:
                         last_sprint_tap = self._set_sprint(
-                            adapter,
-                            frame,
-                            now_m,
-                            last_sprint_tap,
-                            want_sprint=True,
-                            vertical_scale=getattr(runtime, "capture_vertical_scale", 1.0),
-                            horizontal_scale=getattr(runtime, "capture_horizontal_scale", 1.0),
+                            adapter, frame, now_m, last_sprint_tap, want_sprint=True
                         )
                     elif dist <= 145.0:
                         last_sprint_tap = self._set_sprint(
-                            adapter,
-                            frame,
-                            now_m,
-                            last_sprint_tap,
-                            want_sprint=False,
-                            vertical_scale=getattr(runtime, "capture_vertical_scale", 1.0),
-                            horizontal_scale=getattr(runtime, "capture_horizontal_scale", 1.0),
+                            adapter, frame, now_m, last_sprint_tap, want_sprint=False
                         )
 
                 runtime.sleep(0.04 if dist <= 150.0 else 0.06)
@@ -813,6 +774,7 @@ class BazaarBridgeFishingAction(CustomAction):
             policy=_BAZAAR_CAST_REEL_POLICY,
             bite_timeout=bite_timeout,
             reel_timeout=reel_timeout,
+            screenshot_dir=personal.screenshot(),
             record_harvest=record_harvest,
             cast_idx=cast_idx,
             detect_reticle=detect_reticle,
@@ -933,6 +895,9 @@ class BazaarBridgeFishingAction(CustomAction):
         post_eat_hunger_grace_until = -1e9
 
         while not runtime.stopped:
+            personal.progress(runtime,catches+counters.catches)
+            if getattr(self,"_personal_stop",None) and self._personal_stop.timed_stop():
+                return counters.stop()
             if max_catches > 0 and (catches + counters.catches) >= max_catches:
                 return counters.stop()
             if counters.catches >= _MAX_CATCHES_PER_SPOT:
@@ -1264,6 +1229,8 @@ class BazaarBridgeFishingAction(CustomAction):
                 )
                 counters.add_catch()
                 stats["catches"] += 1
+                if getattr(self,"_personal_stop",None):
+                    self._personal_stop.note_catch()
                 if record_harvest and loop_outcome.name:
                     harvest_counts[loop_outcome.name] += 1
                 if target.is_gold:
@@ -1495,26 +1462,22 @@ class BazaarBridgeFishingAction(CustomAction):
         )
         return pose2
 
+    @personal.personal_run
     def run(self, context, argv):
         runtime = Runtime(context)
-        fishing_vision = FishingVision(
-            fullscreen=runtime.display_profile == DisplayProfile.FULLSCREEN,
-            horizontal_scale_fn=lambda: runtime.capture_horizontal_scale,
-        )
+        fishing_vision = FishingVision(fullscreen=runtime.display_profile == DisplayProfile.FULLSCREEN)
         coastal_vision = CoastalVision()
         localizer = BazaarBridgeLocalizer()
-        detector = DialogueDetector(
-            vertical_scale_fn=lambda: runtime.capture_vertical_scale,
-            horizontal_scale_fn=lambda: runtime.capture_horizontal_scale,
-        )
-        food_vision = FoodVision(
-            horizontal_scale_fn=lambda: getattr(runtime, "capture_horizontal_scale", 1.0)
-        )
+        detector = DialogueDetector(vertical_scale_fn=lambda: runtime.capture_vertical_scale)
+        food_vision = FoodVision()
         sampler = CoastalSampleCollector(mode="bazaar", controller=runtime.controller)
         adapter = runtime._foreground_input()
 
         params = parse_custom_param(argv.custom_action_param)
-        max_catches = max(0, min(500, int(params.get("max_catches", 0))))
+        from maapetit.agent.fishing_stop import FishingStopController, parse_fishing_stop_policy
+        self._personal_stop = FishingStopController(parse_fishing_stop_policy(params,mode="inland_lake"))
+        self._personal_stop.start()
+        max_catches = max(0,int(params.get("max_catches",0)))
         bite_timeout = max(8.0, min(40.0, float(params.get("bite_timeout", 18.0))))
         reel_timeout = max(15.0, min(60.0, float(params.get("reel_timeout", 45.0))))
         auto_eat = bool(params.get("auto_eat", True))
@@ -1624,6 +1587,10 @@ class BazaarBridgeFishingAction(CustomAction):
             )
 
             while not runtime.stopped:
+                personal.progress(runtime,catches)
+                if self._personal_stop.timed_stop():
+                    runtime.log("绕桥巡逻达到时间停止条件。")
+                    break
                 if max_catches > 0 and catches >= max_catches:
                     break
 

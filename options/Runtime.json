@@ -89,17 +89,6 @@
               }
             }
           }
-        },
-        {
-          "name": "Ultrawide",
-          "label": "$option.GameDisplayProfile.case.Ultrawide",
-          "pipeline_override": {
-            "MaaPetit_DisplayProfile": {
-              "custom_action_param": {
-                "profile": "Ultrawide"
-              }
-            }
-          }
         }
       ]
     },

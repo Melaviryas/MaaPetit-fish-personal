@@ -1,21 +1,23 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useShallow } from 'zustand/react/shallow';
 
+import { useFishingStore } from '@/services/fishingService';
 import { useAppStore } from '@/stores/appStore';
 import type { TaskRunStatus } from '@/stores/types';
 import type { FishingOverlayShowMode } from '@/types/config';
 import type { Instance, ProjectInterface, SelectedTask } from '@/types/interface';
-import { createOverlaySyncQueue, type OverlaySyncQueue } from '@/utils/fishingOverlayProtocol';
-import { isTauri, isWindowsOS } from '@/utils/paths';
+import { isTauri } from '@/utils/paths';
 import { loggers } from '@/utils/logger';
 
 const FISHING_TASK_ENTRIES = new Set([
-  'MaaPetit_InlandLakeFishing',
+  'MaaPetit_Fishing',
   'MaaPetit_CoastalFishing',
   'MaaPetit_BazaarBridgeFishing',
 ]);
+
+type QuickFishingStatus = 'idle' | 'starting' | 'fishing' | 'stopping';
 
 function isFishingTask(
   task: Pick<SelectedTask, 'taskName' | 'customName'>,
@@ -36,11 +38,16 @@ function isFishingTask(
  * 若计入会导致「仅钓鱼挂机时显示」无法自动隐藏、且悬浮窗抬头一直停在「挂机中」。
  */
 export function isFishingOverlayActive(params: {
+  quickFishingStatus: QuickFishingStatus;
   instances: ReadonlyArray<Pick<Instance, 'id' | 'isRunning' | 'selectedTasks'>>;
   instanceTaskRunStatus?: Readonly<Record<string, Readonly<Record<string, TaskRunStatus>> | undefined>>;
   projectInterface: Pick<ProjectInterface, 'task'> | null | undefined;
 }): boolean {
-  const { instances, instanceTaskRunStatus, projectInterface } = params;
+  const { quickFishingStatus, instances, instanceTaskRunStatus, projectInterface } = params;
+
+  if (quickFishingStatus === 'starting' || quickFishingStatus === 'fishing') {
+    return true;
+  }
 
   const taskEntriesByName = new Map<string, string>();
   for (const def of projectInterface?.task ?? []) {
@@ -81,101 +88,48 @@ export function shouldShowFishingOverlay(
   enabled: boolean,
   showMode: FishingOverlayShowMode,
   fishingActive: boolean,
-  preview = false,
 ): boolean {
-  return enabled && (preview || showMode === 'always' || fishingActive);
-}
-
-interface FishingOverlaySyncPayload {
-  enabled: boolean;
-  visible: boolean;
-  position: string;
-  customX: number | null;
-  customY: number | null;
-  collapsed: boolean;
-  clickThroughLocked: boolean;
-  opacity: number;
-  headerHeight: number;
-  fishingActive: boolean;
-  preview: boolean;
-  previewResetNonce: number;
-  language: string;
+  return enabled && (showMode === 'always' || fishingActive);
 }
 
 /**
- * 在 Windows 桌面端主窗口中同步钓鱼数据悬浮窗的开关、显示时机、交互状态与自由拖动位置回写。
- * - 关闭状态零任务订阅、零事件监听、零 IPC 开销；
- * - 通过串行合并队列 + 后端分配 `syncSession` + 单调 `syncSeq` 发送同步命令，
- *   避免快速切换预览/开关时乱序覆写以及前端重载后序号归零。
+ * 在桌面端主窗口中同步钓鱼数据悬浮窗的开关、显示时机、交互状态与自由拖动位置回写。
  */
 export function useFishingOverlaySync(ready: boolean) {
   const {
     fishingOverlay,
-    fishingOverlayPreview,
-    fishingOverlayPreviewResetNonce,
     setFishingOverlay,
+    instances,
+    instanceTaskRunStatus,
+    projectInterface,
     language,
-    backendOS,
   } = useAppStore(
     useShallow((state) => ({
       fishingOverlay: state.fishingOverlay,
-      fishingOverlayPreview: state.fishingOverlayPreview,
-      fishingOverlayPreviewResetNonce: state.fishingOverlayPreviewResetNonce,
       setFishingOverlay: state.setFishingOverlay,
+      instances: state.instances,
+      instanceTaskRunStatus: state.instanceTaskRunStatus,
+      projectInterface: state.projectInterface,
       language: state.language,
-      backendOS: state.backendOS,
     })),
   );
 
-  const isWindowsTauri = isTauri() && ready && isWindowsOS(backendOS);
-  const trackActive = isWindowsTauri && fishingOverlay.enabled;
+  const quickFishingStatus = useFishingStore((state) => state.status);
 
-  const activeTaskState = useAppStore(
-    useShallow((state) =>
-      trackActive
-        ? {
-            instances: state.instances,
-            instanceTaskRunStatus: state.instanceTaskRunStatus,
-            projectInterface: state.projectInterface,
-          }
-        : null,
-    ),
+  const fishingActive = useMemo(
+    () =>
+      isFishingOverlayActive({
+        quickFishingStatus,
+        instances,
+        instanceTaskRunStatus,
+        projectInterface,
+      }),
+    [quickFishingStatus, instances, instanceTaskRunStatus, projectInterface],
   );
 
-  const hasActivatedRef = useRef(false);
-  const syncQueueRef = useRef<OverlaySyncQueue<FishingOverlaySyncPayload> | null>(null);
-
+  // 监听悬浮窗内的交互回写（拖动位置、点击抬头展开/收起、切换穿透锁定）
   useEffect(() => {
-    const queue = createOverlaySyncQueue<FishingOverlaySyncPayload>({
-      initSession: () => invoke<number>('begin_fishing_overlay_sync_session'),
-      send: async (payload) => {
-        await invoke('sync_fishing_overlay', { options: payload });
-      },
-      onError: (err) => {
-        loggers.app.warn('同步钓鱼数据悬浮窗失败:', err);
-      },
-    });
-    syncQueueRef.current = queue;
-    return () => {
-      queue.dispose();
-      if (syncQueueRef.current === queue) {
-        syncQueueRef.current = null;
-      }
-    };
-  }, []);
-
-  const fishingActive = useMemo(() => {
-    if (!trackActive || !activeTaskState) return false;
-    return isFishingOverlayActive({
-      instances: activeTaskState.instances,
-      instanceTaskRunStatus: activeTaskState.instanceTaskRunStatus,
-      projectInterface: activeTaskState.projectInterface,
-    });
-  }, [trackActive, activeTaskState]);
-
-  // 监听悬浮窗内的交互回写（仅在 Windows 桌面端且悬浮窗开启时挂载，关闭时零订阅开销）
-  useEffect(() => {
-    if (!trackActive) return;
+    if (!isTauri() || !ready) return;
     let disposed = false;
     const unlisteners: Array<() => void> = [];
 
@@ -217,44 +171,33 @@ export function useFishingOverlaySync(ready: boolean) {
       disposed = true;
       unlisteners.forEach((fn) => fn());
     };
-  }, [trackActive, setFishingOverlay]);
+  }, [ready, setFishingOverlay]);
 
-  // 同步最新配置与显示态到 Rust 悬浮窗控制器（串行合并队列 + 关闭后复位激活态）
+  // 同步最新配置与显示态到 Rust 悬浮窗控制器
   useEffect(() => {
-    if (!isWindowsTauri) return;
-    if (!fishingOverlay.enabled && !hasActivatedRef.current) return;
-
-    const preview = fishingOverlay.enabled && fishingOverlayPreview;
+    if (!isTauri() || !ready) return;
     const visible = shouldShowFishingOverlay(
       fishingOverlay.enabled,
       fishingOverlay.showMode,
       fishingActive,
-      preview,
     );
 
-    syncQueueRef.current?.enqueue({
-      enabled: fishingOverlay.enabled,
-      visible,
-      position: fishingOverlay.position,
-      customX: fishingOverlay.customX ?? null,
-      customY: fishingOverlay.customY ?? null,
-      collapsed: fishingOverlay.collapsed,
-      clickThroughLocked: fishingOverlay.clickThroughLocked,
-      opacity: fishingOverlay.opacity / 100,
-      headerHeight: 36,
-      fishingActive,
-      preview,
-      previewResetNonce: fishingOverlayPreviewResetNonce,
-      language,
+    void invoke('sync_fishing_overlay', {
+      options: {
+        enabled: fishingOverlay.enabled,
+        visible,
+        position: fishingOverlay.position,
+        customX: fishingOverlay.customX ?? null,
+        customY: fishingOverlay.customY ?? null,
+        collapsed: fishingOverlay.collapsed,
+        clickThroughLocked: fishingOverlay.clickThroughLocked,
+        opacity: fishingOverlay.opacity / 100,
+        headerHeight: 36,
+        fishingActive,
+        language,
+      },
+    }).catch((err) => {
+      loggers.app.warn('同步钓鱼数据悬浮窗失败:', err);
     });
-
-    hasActivatedRef.current = fishingOverlay.enabled;
-  }, [
-    isWindowsTauri,
-    fishingOverlay,
-    fishingOverlayPreview,
-    fishingOverlayPreviewResetNonce,
-    fishingActive,
-    language,
-  ]);
+  }, [ready, fishingOverlay, fishingActive, language]);
 }

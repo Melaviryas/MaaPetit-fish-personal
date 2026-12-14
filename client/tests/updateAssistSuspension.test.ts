@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   assist: false,
   daily: false,
+  fishing: false,
 }));
 
 vi.mock('@/services/explorationService', () => ({
@@ -12,6 +13,9 @@ vi.mock('@/services/explorationService', () => ({
   resumeExplorationAfterUpdate: vi.fn(),
 }));
 
+vi.mock('@/services/fishingService', () => ({
+  fishingBusy: () => mocks.fishing,
+}));
 
 import { assistIsOnlyBlocker, updateBlockers } from '@/services/silentUpdater';
 import { useAppStore } from '@/stores/appStore';
@@ -32,6 +36,7 @@ describe('update blockers while the resident assist is running', () => {
   beforeEach(() => {
     mocks.assist = false;
     mocks.daily = false;
+    mocks.fishing = false;
     setRunningTasks(false);
   });
 
@@ -46,6 +51,12 @@ describe('update blockers while the resident assist is running', () => {
     const blockers = updateBlockers();
     expect(blockers.runningTasks).toBe(true);
     expect(assistIsOnlyBlocker(blockers)).toBe(false);
+  });
+
+  it('keeps waiting while a fishing session owns the window', () => {
+    mocks.assist = true;
+    mocks.fishing = true;
+    expect(assistIsOnlyBlocker(updateBlockers())).toBe(false);
   });
 
   it('keeps waiting while a daily window is reserved', () => {

@@ -13,6 +13,7 @@ import {
   resumeExplorationAfterUpdate,
   suspendExplorationForUpdate,
 } from './explorationService';
+import { fishingBusy } from './fishingService';
 import { proxySettingsForUpdateDownload } from './proxyService';
 import {
   checkAndPrepareDownload,
@@ -45,7 +46,10 @@ export interface UpdateBlockers {
   dailyWindow: boolean;
   /** Resident assist helpers are driving the game window. */
   assist: boolean;
+  fishing: boolean;
 }
+
+const personalEdition = () => true;
 
 export function updateBlockers(): UpdateBlockers {
   const state = useAppStore.getState();
@@ -54,6 +58,7 @@ export function updateBlockers(): UpdateBlockers {
     runningTasks: state.instances.some(instance => instance.isRunning),
     dailyWindow: dailyWindowReserved(),
     assist: explorationOwnsWindow(),
+    fishing: fishingBusy(),
   };
 }
 
@@ -66,7 +71,8 @@ export function assistIsOnlyBlocker(blockers: UpdateBlockers): boolean {
   return blockers.assist
     && !blockers.autoTaskLaunchPending
     && !blockers.runningTasks
-    && !blockers.dailyWindow;
+    && !blockers.dailyWindow
+    && !blockers.fishing;
 }
 
 export function isAppBusyForUpdate(): boolean {
@@ -74,7 +80,8 @@ export function isAppBusyForUpdate(): boolean {
   return blockers.autoTaskLaunchPending
     || blockers.runningTasks
     || blockers.dailyWindow
-    || blockers.assist;
+    || blockers.assist
+    || blockers.fishing;
 }
 
 export function setAutoTaskLaunchPending(pending: boolean): void {
@@ -118,6 +125,7 @@ export function updateStatusTranslationKey(
 
 /** One transport/controller shared by startup, the title bar and settings. */
 export async function startUpdateDownload(info: UpdateInfo | null = useAppStore.getState().updateInfo): Promise<void> {
+  if (personalEdition()) return;
   const state = useAppStore.getState();
   if (
     !isTauri()
@@ -168,6 +176,7 @@ export async function startUpdateDownload(info: UpdateInfo | null = useAppStore.
 }
 
 export async function checkForSilentUpdate(force = false): Promise<void> {
+  if (personalEdition()) { if(force) toast.info("个人版请前往 GitHub 发布页手动更新"); return; }
   const state = useAppStore.getState(), project = state.projectInterface;
   if (
     !isTauri()
@@ -234,6 +243,7 @@ export async function applyUpdateAndRestart(
   options: { automatic?: boolean } = {},
 ): Promise<boolean> {
   const automatic = Boolean(options.automatic);
+  if (personalEdition()) return false;
   const state = useAppStore.getState();
   const allowedInstallStates: InstallStatus[] = automatic ? ['idle'] : ['idle', 'failed'];
   if (
@@ -259,6 +269,7 @@ export async function applyUpdateAndRestart(
       blockers.autoTaskLaunchPending
       || blockers.runningTasks
       || blockers.dailyWindow
+      || blockers.fishing
     ) {
       // Real work keeps the wait-until-idle behaviour; only the assist may be pre-empted.
       if (!automatic) {

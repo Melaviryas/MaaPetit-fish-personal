@@ -149,6 +149,20 @@ fn session_marker_json() -> Option<String> {
     ))
 }
 
+#[tauri::command]
+fn set_fishing_pause(paused: bool) -> Result<(), String> {
+    let path = core_commands::utils::get_exe_directory()?.join(".fish-paused");
+    if paused {
+        std::fs::write(path, b"pause").map_err(|e| e.to_string())
+    } else {
+        match std::fs::remove_file(path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // 日志目录：exe 目录/debug/logs（与前端日志同目录）
@@ -156,6 +170,11 @@ pub fn run() {
 
     // 确保日志目录存在
     let _ = std::fs::create_dir_all(&logs_dir);
+
+    // 自动迁移旧版注册表自启动到任务计划程序
+    //TODO：26年2月写的，应该过几个月这自动迁移就能去除了，等旧版的都更上来
+    #[cfg(windows)]
+    core_commands::system::migrate_legacy_autostart();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -213,10 +232,6 @@ pub fn run() {
                     log::warn!("AppConfigState: could not get exe dir: {}", e);
                 }
             }
-
-            // 在加载 interface.json 获取真实项目名后再执行旧版自启动迁移
-            #[cfg(windows)]
-            core_commands::system::migrate_legacy_autostart(app_config.loaded_project_name().as_deref());
 
             // 加载配置文件
             match core_commands::utils::get_app_data_dir() {
@@ -422,13 +437,12 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            set_fishing_pause,
             commands::core_bridge::aggregator_fetch,
             commands::core_bridge::aggregator_mutate,
             commands::core_bridge::aggregator_get_icon,
             commands::core_bridge::aggregator_cache_status,
             commands::core_bridge::aggregator_clear_cache,
-            commands::core_bridge::aggregator_capture_shop_item,
-            commands::core_bridge::aggregator_release_shop_ocr,
             commands::core_bridge::get_account_state,
             commands::core_bridge::get_redeem_codes_state,
             commands::core_bridge::set_redeem_code_status,
@@ -437,7 +451,6 @@ pub fn run() {
             commands::core_bridge::get_harvest_stats,
             commands::core_bridge::clear_harvest_stats,
             commands::fishing_overlay::sync_fishing_overlay,
-            commands::fishing_overlay::begin_fishing_overlay_sync_session,
             commands::fishing_overlay::get_fishing_overlay_config,
             commands::fishing_overlay::fishing_overlay_set_size,
             commands::fishing_overlay::fishing_overlay_begin_drag,
@@ -451,7 +464,6 @@ pub fn run() {
             commands::debug_overlay::get_debug_overlay_snapshot,
             commands::debug_overlay::push_debug_overlay_ui_log,
             commands::debug_overlay::clear_debug_overlay_logs,
-            commands::window_pin::sync_window_pin,
             commands::core_bridge::list_routes,
             commands::core_bridge::save_user_route,
             commands::core_bridge::delete_user_route,
@@ -485,7 +497,6 @@ pub fn run() {
             commands::core_bridge::maa_post_click,
             commands::core_bridge::maa_post_screencap,
             commands::core_bridge::maa_get_cached_image,
-            commands::core_bridge::maa_capture_frame_size,
             commands::core_bridge::maa_screenshot_subscribe,
             commands::core_bridge::maa_screenshot_unsubscribe,
             commands::core_bridge::set_hdr_capture_settings,
@@ -600,7 +611,6 @@ pub fn run() {
                 tauri::WindowEvent::Destroyed => {
                     commands::fishing_overlay::destroy_overlay(window.app_handle());
                     commands::debug_overlay::destroy_overlay(window.app_handle());
-                    commands::window_pin::reset(window.app_handle());
                     if let Some(state) = window.try_state::<Arc<MaaState>>() {
                         state.cleanup_all_agent_children();
                     }

@@ -21,7 +21,6 @@ import {
   isTaskCompatible,
 } from '@/stores/helpers';
 import { maaService } from '@/services/maaService';
-import { syncDisplayProfile } from '@/services/displayProfileService';
 import { buildTaskOptionSummary } from '@/services/telemetryService';
 import { collectPasswordPlaintextsFromRunnableTasks } from '@/utils/passwordOptionValues';
 import clsx from 'clsx';
@@ -75,8 +74,11 @@ import {
   type AutoConnectPhase,
 } from '@/services/taskStartService';
 import { reserveDailyWindow } from '@/services/explorationService';
+import { fishingBusy } from '@/services/fishingService';
 import { isTaskSelectedForRun, filterTasksForRun } from '@/utils/taskRunFilter';
 import { isTaskAvailable } from '@/utils/developerTasks';
+import { isFish } from '@/utils/fishPersonal';
+import { invoke as fishInvoke } from '@tauri-apps/api/core';
 import { isTauri } from '@/utils/paths';
 import { onStateChanged } from '@/services/wsService';
 import { buildPiEnvVars } from '@/utils/piEnv';
@@ -409,9 +411,11 @@ export function Toolbar({
         return 'failed';
       };
 
+      if (fishingBusy()) return failStart(t('taskRuntime.fishingBusy'));
 
       // UID is confirmed inside the game task before consulting period state.
       const candidates = filterTasksForRun(targetTasks, { startFromTaskId, singleTaskId });
+      if (candidates.length!==1 || !isFish(candidates[0].taskName)) return failStart('请选择一个钓鱼方案');
       const currentDevMode = useAppStore.getState().devMode;
       const tasksToRun = candidates.filter(
         (task) => isTaskAvailable(projectInterface?.task.find((def) => def.name === task.taskName), currentDevMode),
@@ -587,6 +591,7 @@ export function Toolbar({
       let releaseWindowHold: (() => Promise<void>) | undefined;
       let markedConnecting = false;
       try {
+        if (fishingBusy()) throw new Error(t('taskRuntime.fishingBusy'));
         releaseExploration = await reserveDailyWindow();
         // 在后端登记占用，桌面端空闲断开会跳过正在开始任务的实例（包括 WebUI 发起的）
         releaseWindowHold = await maaService.holdWindow(targetId).catch((err) => {
@@ -1136,7 +1141,6 @@ export function Toolbar({
                 unlistenCb?.();
                 unlistenState?.();
                 setInstanceConnectionStatus(targetId, 'Connected');
-                void syncDisplayProfile(targetId);
                 resolve(true);
               };
 
@@ -1332,10 +1336,6 @@ export function Toolbar({
 
         log.info(`实例 ${targetInstance.name}: 开始执行任务, 数量: ${runnableTasks.length}`);
 
-        // 每个自动流开始时识别一次画面比例并写入设置；下面的 pipeline override
-        // 会读取更新后的设置，Agent 侧只读取不再反复回写配置。
-        await syncDisplayProfile(targetId);
-
         const taskConfigs: TaskConfig[] = runnableTasks.map(
           ({ selectedTask, taskDef, specialTask }) => {
             const taskDisplayName =
@@ -1381,6 +1381,7 @@ export function Toolbar({
             })
           : undefined;
 
+        if(isTauri()) await fishInvoke('set_fishing_pause',{paused:false});
         updateInstance(targetId, { isRunning: true });
         setInstanceTaskStatus(targetId, 'Running');
         setShowAddTaskPanel(false);
@@ -1900,6 +1901,21 @@ export function Toolbar({
         ? getStartButtonText()
         : t('taskList.startTasks');
 
+  const [paused,setPaused]=useState(false);
+  useEffect(()=>{
+    if(!instance?.isRunning && paused){
+      setPaused(false);
+      window.dispatchEvent(new CustomEvent('fish-pause',{detail:false}));
+      if(isTauri()) void fishInvoke('set_fishing_pause',{paused:false}).catch(()=>{});
+    }
+  },[instance?.isRunning,paused]);
+  async function togglePause(){
+    try{
+      await fishInvoke('set_fishing_pause',{paused:!paused});
+      setPaused(!paused);
+      window.dispatchEvent(new CustomEvent('fish-pause',{detail:!paused}));
+    }catch{ window.alert('无法设置暂停，请检查程序目录写入权限。') }
+  }
   const startStopButton = (
     <button
       type="button"
@@ -1983,7 +1999,10 @@ export function Toolbar({
           onToggle={() => setShowSchedulePopover((v) => !v)}
         />
       )}
-      {startStopButton}
+      {!isStartStopRunning && startStopButton}
+      {isStartStopRunning && <button className="mp-btn mp-btn-sm" disabled>开始任务</button>}
+      <button className="mp-btn mp-btn-sm" disabled={!instance?.isRunning || !isTauri()} onClick={()=>void togglePause()}>{paused?'继续':'暂停'}</button>
+      {isStartStopRunning ? startStopButton : <button className="mp-btn mp-btn-sm" disabled>停止</button>}
     </div>
   ) : (
     <div

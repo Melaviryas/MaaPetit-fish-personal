@@ -27,11 +27,9 @@ it.each(Object.entries({ 'zh-CN': zhCN, 'en-US': enUS, 'zh-TW': zhTW, 'ja-JP': j
     const messages = locale as unknown as Record<string, Record<string, string>>;
     const required = {
       aggregator: ['reportRiskAction', 'reportRiskBannerTitle', 'reportRiskBannerBody', 'reportRiskDialogTitle', 'reportRiskDialogBody', 'reportRiskTarget', 'reportRiskOpenSite', 'reportRiskAcknowledge'],
-      handbook: ['advancedIslet', 'notVisited', 'fruitIndexPill', 'flowerColorPill', 'recipeCollectionPill', 'creatureCollectionPill', 'isletVisitPill'],
-      common: ['done'],
-      settings: ['autoSaveHint'],
+      handbook: ['advancedIslet', 'notVisited'],
       flowerWorkbench: ['capacityReferenceTitle', 'capacityReferenceLoad', 'capacityReferenceFlowers', 'capacityReferenceExceeded'],
-      cropWorkbench: ['recommendationSafetyNote', 'cellGiant', 'cellAlien', 'cellEmpty', 'cellPending', 'cellKingShort', 'cellGiantShort', 'cellAlienShort'],
+      cropWorkbench: ['recommendationSafetyNote'],
       cookingWorkbench: ['pantryExactOnly', 'customizedBadge', 'ingredientCost'],
     };
     for (const [namespace, keys] of Object.entries(required)) {

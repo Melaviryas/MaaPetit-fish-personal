@@ -23,7 +23,6 @@ pub mod mirrorchyan;
 pub mod notification;
 pub mod project_patch;
 pub mod redeem_codes;
-pub mod shop_ocr;
 pub mod state;
 pub mod storage_cleanup;
 pub mod system;

@@ -442,10 +442,8 @@ def prepare_game(timeout, record):
 
     config = mxu_config(ROOT) or {}
     option = (config.get("globalOptionValues") or {}).get("GameDisplayProfile") or {}
-    try:
-        profile = DisplayProfile(option.get("caseName"))
-    except (ValueError, TypeError):
-        profile = DisplayProfile.WINDOWED
+    profile = (DisplayProfile.FULLSCREEN if option.get("caseName") == DisplayProfile.FULLSCREEN
+               else DisplayProfile.WINDOWED)
     reconnect_param = network_reconnect_override_from_mxu_config(config)
 
     Library.open(ROOT / "maafw")

@@ -21,20 +21,7 @@ interface SidebarNavItem {
   desktopOnly?: boolean;
 }
 
-const PLANNING_ITEMS: SidebarNavItem[] = [
-  { page: 'crop', labelKey: 'quickAssist.cropTileTitle', fallback: '作物与堆肥', iconSrc: GAME_ICONS.wheat },
-  { page: 'flower', labelKey: 'quickAssist.flowerTileTitle', fallback: '花朵杂交', iconSrc: GAME_ICONS.flower },
-  { page: 'cooking', labelKey: 'quickAssist.cookingTileTitle', fallback: '料理食谱', iconSrc: GAME_ICONS.dish },
-];
-
-const HANDBOOK_ITEMS: SidebarNavItem[] = [
-  { page: 'neighbor', labelKey: 'handbook.neighbors', fallback: '友邻手册', iconSrc: GAME_ICONS.npc },
-  { page: 'creature', labelKey: 'handbook.creatures', fallback: '生物手册', iconSrc: GAME_ICONS.shell },
-  { page: 'starsea', labelKey: 'handbook.starsea', fallback: '星海探索', iconSrc: GAME_ICONS.starsea },
-];
-
 const COMMUNITY_TOOL_ITEMS: SidebarNavItem[] = [
-  { page: 'aggregator', labelKey: 'aggregator.tabTitle', fallback: '聚合站', iconSrc: GAME_ICONS.ticket },
   {
     page: 'assist',
     labelKey: 'residentAssist.title',
@@ -42,7 +29,7 @@ const COMMUNITY_TOOL_ITEMS: SidebarNavItem[] = [
     iconSrc: GAME_ICONS.plan,
     desktopOnly: true,
   },
-  { page: 'statistics', labelKey: 'redesign.nav.statistics', fallback: '统计', iconSrc: GAME_ICONS.cards },
+  { page: 'statistics', labelKey: 'statistics.title', fallback: '统计', iconSrc: GAME_ICONS.cards },
 ];
 
 export function DesktopSidebar() {
@@ -159,29 +146,7 @@ export function DesktopSidebar() {
         </button>
       </div>
 
-      {/* Group 1: 规划 */}
-      <div className="space-y-1">
-        <div className="px-2 h-5 flex items-center text-[12px] font-semibold text-text-muted tracking-[0.01em]">
-          {t('redesign.nav.planning', '规划')}
-        </div>
-        <div className="space-y-1">{PLANNING_ITEMS.map((item) => renderNavItem(item, mobileRow))}</div>
-      </div>
-
-      {/* Group 2: 图鉴 */}
-      <div className="space-y-1">
-        <div className="px-2 h-5 flex items-center text-[12px] font-semibold text-text-muted tracking-[0.01em]">
-          {t('handbook.menu', '图鉴')}
-        </div>
-        <div className="space-y-1">{HANDBOOK_ITEMS.map((item) => renderNavItem(item, mobileRow))}</div>
-      </div>
-
-      {/* Group 3: 社区与工具 */}
-      <div className="space-y-1">
-        <div className="px-2 h-5 flex items-center text-[12px] font-semibold text-text-muted tracking-[0.01em]">
-          {t('redesign.nav.communityAndTools', '社区与工具')}
-        </div>
         <div className="space-y-1">{visibleTools.map((item) => renderNavItem(item, mobileRow))}</div>
-      </div>
     </nav>
   );
 
