@@ -105,7 +105,7 @@ class TestHdrControllerInfoCompat(unittest.TestCase):
             log=logs_bad.append,
         )
         with (
-            mock.patch("os.name", "nt"),
+            mock.patch.object(cg_mod, "os", SimpleNamespace(name="nt")),
             mock.patch.object(cg_mod, "Runtime", return_value=rt_bad),
         ):
             self.assertTrue(action.run(SimpleNamespace(), argv))
@@ -121,7 +121,7 @@ class TestHdrControllerInfoCompat(unittest.TestCase):
             log=logs_ok.append,
         )
         with (
-            mock.patch("os.name", "nt"),
+            mock.patch.object(cg_mod, "os", SimpleNamespace(name="nt")),
             mock.patch.object(cg_mod, "Runtime", return_value=rt_ok),
             mock.patch.object(
                 ctypes,

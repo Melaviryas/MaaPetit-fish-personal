@@ -1,3 +1,4 @@
+import {isFish,shared} from './fishPersonal';
 import { useEffect } from 'react';
 
 import { maaService, type MaaCallbackDetails } from '@/services/maaService';
@@ -367,13 +368,15 @@ export function createRunResultNotifier(): () => void {
     if (externalNotification.delivery.enable && externalNotification.configs.length) {
       for (const { id, isRunning, selectedTasks } of instances) {
         if (!isRunning) continue;
-        const task = selectedTasks.find((item) => item.taskName === 'fishing_coastal' &&
+        const task = selectedTasks.find((item) => isFish(item.taskName) &&
           instanceTaskRunStatus[id]?.[item.id] === 'running');
         if (!task) continue;
         const toggle = task.optionValues.CoastalFishing_IntervalNotify;
-        if (toggle?.type !== 'switch' || !toggle.value) continue;
+        const personal=useAppStore.getState().projectInterface?.task?.some(t=>t.name==='fishing_summit');
+        const g=shared();
+        if (personal ? g.noticeOff : (toggle?.type !== 'switch' || !toggle.value)) continue;
         const input = task.optionValues.CoastalFishing_IntervalMinutes;
-        const value = input?.type === 'input' ? input.values.minutes ?? '30' : '30';
+        const value = personal ? String(g.notice) : input?.type === 'input' ? input.values.minutes ?? '30' : '30';
         if (!/^[1-9][0-9]{0,3}$/.test(value)) continue;
         const minutes = Number(value);
         active.add(id);

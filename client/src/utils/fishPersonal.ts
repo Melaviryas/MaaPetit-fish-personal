@@ -57,14 +57,14 @@ export function shared():Values{
  return result;
 }
 export function params(mode:string,id:string){
- const g=shared(),s=specific(mode,read(id)),spot=mode==='fishing_spot',bridge=mode==='fishing_bazaar_bridge';
+ const g=shared(),s=specific(mode,read(id)),spot=mode==='fishing_spot';
  const cap=g.amountOff?0:g.amount,time=g.minutesOff?0:g.minutes;
  const fixed=spot&&(!g.auto_aim||g.cast_strategy==='fixed');
  return {...s,fish_personal:true,summit:mode==='fishing_summit',
    custom_stop:Boolean(cap||time),custom_target_catches:cap,custom_max_duration_minutes:time,max_catches:cap,
    no_catch_stop_minutes:g.idleOff?0:g.idle,notice_minutes:g.noticeOff?0:g.notice,
    auto_eat:g.auto_eat,record_harvest:g.record_harvest,auto_radiant_screenshot:g.auto_radiant_screenshot,
-   auto_claim_footprints:!bridge&&g.auto_claim_footprints,auto_aim:!fixed,verify:g.verify,
+   auto_claim_footprints:g.auto_claim_footprints,auto_aim:!fixed,verify:g.verify,
    target_quality:g.target_quality,cast_strategy:g.cast_strategy==='fixed'?'center_recheck':g.cast_strategy,
    enable_sprint:g.speed!=='walk',always_sprint:g.speed==='fast'};
 }

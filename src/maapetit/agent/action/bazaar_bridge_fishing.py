@@ -591,7 +591,7 @@ class BazaarBridgeFishingAction(CustomAction):
                         adapter._down(adapter.bindings.get(held_y))
 
                 # Two-speed LShift sprint control: sprint far (>165), walk near (<=145).
-                if allow_sprint and (now_m - start) >= 0.12 and (held_x is not None or held_y is not None):
+                if personal.options().get("enable_sprint",True) and allow_sprint and (now_m - start) >= 0.12 and (held_x is not None or held_y is not None):
                     if dist > 165.0:
                         last_sprint_tap = self._set_sprint(
                             adapter, frame, now_m, last_sprint_tap, want_sprint=True
@@ -988,13 +988,13 @@ class BazaarBridgeFishingAction(CustomAction):
             candidates = [
                 f
                 for f in fishes1
-                if _depth_reachable(f)
+                if (personal.options().get("target_quality")!="gold_only" or f.is_gold) and _depth_reachable(f)
                 and f.dist_to_player <= 540.0
                 and not any(math.hypot(f.cx - sx, f.cy - sy) <= 75.0 for sx, sy, _ in skip_zones)
             ]
             candidates.sort(
                 key=lambda f: (
-                    0 if f.is_gold else 1,
+                    0 if f.is_gold and personal.options().get("target_quality")!="all" else 1,
                     0 if bazaar_cast_ellipse_ratio(f.cx, f.cy) <= 1.05 else 1,
                     bazaar_cast_ellipse_ratio(f.cx, f.cy),
                 )
@@ -1076,6 +1076,9 @@ class BazaarBridgeFishingAction(CustomAction):
                     fishing_vision,
                     mode="strict",
                     initial_target=target,
+                    target_quality=personal.options().get("target_quality","all"),
+                    verify_fish_before_release=personal.options().get("verify",True),
+                    direct_first_move=personal.options().get("cast_strategy")=="flick_cast",
                     ocean_side=side,
                     fish_detector=detect_canal_fish,
                     cancel_direction="down",
@@ -1229,6 +1232,11 @@ class BazaarBridgeFishingAction(CustomAction):
                 )
                 counters.add_catch()
                 stats["catches"] += 1
+                if (fp := getattr(self,"_personal_fp",None)) is not None and not runtime.stopped:
+                    from maapetit.agent.claim_assist import maybe_claim_hud_footprints
+                    cap = runtime.capture()
+                    if cap is not None:
+                        maybe_claim_hud_footprints(runtime,cap,*fp,adapter=adapter,now_fn=task_time.monotonic)
                 if getattr(self,"_personal_stop",None):
                     self._personal_stop.note_catch()
                 if record_harvest and loop_outcome.name:
@@ -1477,6 +1485,8 @@ class BazaarBridgeFishingAction(CustomAction):
         from maapetit.agent.fishing_stop import FishingStopController, parse_fishing_stop_policy
         self._personal_stop = FishingStopController(parse_fishing_stop_policy(params,mode="inland_lake"))
         self._personal_stop.start()
+        from maapetit.agent.claim_assist import CollectionAssistVision,HudFootprintsClaimState
+        self._personal_fp = (CollectionAssistVision(),HudFootprintsClaimState()) if params.get("auto_claim_footprints") else None
         max_catches = max(0,int(params.get("max_catches",0)))
         bite_timeout = max(8.0, min(40.0, float(params.get("bite_timeout", 18.0))))
         reel_timeout = max(15.0, min(60.0, float(params.get("reel_timeout", 45.0))))

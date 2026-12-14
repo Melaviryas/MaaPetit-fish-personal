@@ -49,7 +49,10 @@ export interface UpdateBlockers {
   fishing: boolean;
 }
 
-const personalEdition = () => true;
+const personalEdition = () => {
+  const pi=useAppStore.getState().projectInterface;
+  return !pi || pi.github?.includes('MaaPetit-fish-personal') || pi.task?.some(t=>t.name==='fishing_summit');
+};
 
 export function updateBlockers(): UpdateBlockers {
   const state = useAppStore.getState();

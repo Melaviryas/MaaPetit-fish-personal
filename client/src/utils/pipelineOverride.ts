@@ -639,7 +639,7 @@ export const generateTaskPipelineOverride = (
     }
   }
 
-  if (isFish(selectedTask.taskName) && projectInterface.name === 'MaaPetit') {
+  if (isFish(selectedTask.taskName) && projectInterface.name === 'MaaPetit' && projectInterface.task.some(t=>t.name==='fishing_summit')) {
     overrides.push({[taskDef.entry]: {custom_action_param: params(selectedTask.taskName,selectedTask.id)}});
   }
   return JSON.stringify(mergeCustomActionParameters(overrides));

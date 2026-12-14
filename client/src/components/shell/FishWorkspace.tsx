@@ -30,7 +30,7 @@ function legacy(task:SavedTask){
   if(o.type==='select'){
    if(k.endsWith('_RouteEndMode'))v.route_end_mode=o.caseName;
    if(k.endsWith('_PierBypassMode'))v.pier_bypass_mode=o.caseName;
-   if(k.endsWith('_CastHold'))v.cast_hold=Number(o.caseName);
+   if(k.endsWith('_CastHold'))v.cast_hold=({short:.2,normal:.35,long:.65} as Record<string,number>)[o.caseName]??Number(o.caseName);
   }
   if(o.type==='input'&&k.endsWith('_SunHours'))Object.assign(v,o.values);
   if(o.type==='switch'&&k.endsWith('_AvoidCompetition'))v.avoid_competition=o.value;
@@ -53,8 +53,12 @@ export function FishWorkspace(){
  const running=all.find(i=>i.isRunning);
  const inst=running||list.find(i=>i.id===active)||list[0];
  const task=inst?.selectedTasks.find(t=>isFish(t.taskName)),mode=task?.taskName||'',id=task?.id||'';
- const [page,setPage]=useState(1),[modal,open]=useState(''),[title,setTitle]=useState(''),[paused,pause]=useState(false);
+ const [page,setPage]=useState(1),[modal,open]=useState(''),[title,setTitle]=useState(''),[paused,pause]=useState(()=>running && sessionStorage.getItem('fish-paused')===running.id);
  const [,refresh]=useState(0);
+ useEffect(()=>{
+   if (!task || Object.keys(read(task.id)).length) return;
+   save(task.id,specific(task.taskName,legacy(task)));
+ },[task]);
  useEffect(()=>{if(inst&&inst.id!==active)store().setActiveInstance(inst.id)},[inst?.id,active,store]);
  useEffect(()=>{setPage(1);open('')},[inst?.id]);
  useEffect(()=>{const listener=(e:Event)=>pause((e as CustomEvent).detail);window.addEventListener('fish-pause',listener);return()=>window.removeEventListener('fish-pause',listener)},[]);
@@ -98,17 +102,17 @@ export function FishWorkspace(){
    open('');
  }
  const group:Field[]=[];
- if(!bridge){
+ {
    group.push(['target_quality','鱼影目标策略','all',{all:'全部鱼影',gold_priority:'金边优先',gold_only:'仅金边'}]);
    const styles:Record<string,string>={flick_cast:'甩狙',center_recheck:'落点复核微调'};
    if(spot)styles.fixed='固定蓄力';
    group.push(['cast_strategy','抛竿策略','center_recheck',styles]);
    if(spot&&g.cast_strategy!=='fixed')group.push(['auto_aim','自动瞄准鱼影',true]);
    if(!fixed)group.push(['verify','松手前落点复核',true]);
-   if(!spot)group.push(['speed','巡逻奔跑模式','smart',{walk:'步行',smart:'智能控速',fast:'全程加速'}]);
+   if(!spot)group.push(['speed','巡逻奔跑模式','smart',bridge?{walk:'步行',smart:'智能控速'}:{walk:'步行',smart:'智能控速',fast:'全程加速'}]);
  }
  group.push(['auto_eat','饥饿值为 0 时自动吃食物',true],['record_harvest','统计钓获鱼类名称',true],['auto_radiant_screenshot','焕彩鱼获自动截图（实验功能）',false]);
- if(!bridge)group.push(['auto_claim_footprints','自动领取络米足迹',false]);
+ group.push(['auto_claim_footprints','自动领取络米足迹',false]);
  const current=page?fields(mode,page===2):group;
  function toggle(k:string,v:boolean,label:string){return <button type="button" role="switch" aria-label={label} aria-checked={v} onClick={()=>set(k,!v)} className="inline-flex items-center gap-2"><SwitchTrack checked={v}/></button>}
  function reset(full:boolean){
@@ -117,7 +121,7 @@ export function FishWorkspace(){
  }
  const newOptions=(blankId?:string)=><div className="grid gap-2">{Object.entries(modes).map(([m,n])=><button key={m} className={btn} onClick={()=>add(m,n,{},blankId)}>{n}</button>)}</div>;
  return <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-bg-canvas text-text-primary text-[13px]">
- <header className="mp-page-header flex items-center gap-2 overflow-x-auto"><MobileNavTrigger/>
+ <header className="mp-page-header flex items-center !justify-start !gap-2 overflow-x-auto"><MobileNavTrigger/>
  <button disabled={!!running} className={btn} onClick={()=>open('新建方案')}><Plus size={15}/>新建方案</button>
  <button disabled={!!running} className={btn} onClick={()=>open('导入')}><Download size={15}/>导入</button>
  <button disabled={!task} className={btn} onClick={()=>open('导出')}><Upload size={15}/>导出</button>

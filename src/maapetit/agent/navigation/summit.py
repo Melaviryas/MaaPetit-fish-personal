@@ -48,10 +48,10 @@ def double_t(mask, x, width, foot):
     return False
 
 
-def summit_plan(frame, segmentation=None, *, foot=(640,450)):
+def summit_plan(frame, segmentation=None, *, foot=(640,450)) -> LineContour2DPlan:
     px, py = foot
     hsv = cv2.cvtColor(frame[:,:,:3], cv2.COLOR_BGR2HSV)
-    mask = cv2.inRange(hsv, (0,0,138), (179,85,255))
+    mask = cv2.inRange(hsv, np.array([0,0,138],np.uint8), np.array([179,85,255],np.uint8))
     if segmentation is not None and segmentation.shape[:2] == mask.shape:
         mask[segmentation.squeeze() > 0] = 255
     mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((3,3),np.uint8))
@@ -114,6 +114,11 @@ class SummitGuard:
     marker_frames: int = 0
 
     def observe(self, plan, now, walking, motion):
+        if self.locked and plan.at_dead_end:
+            # Do not walk through a marker if turnaround returned the same view.
+            self.gap = now if self.gap is None else self.gap
+            self.clear = self.streak = 0
+            return "stop" if now-self.gap >= self.gap_limit else "hold"
         if plan.at_dead_end and not self.locked:
             self.marker_frames += 1
             if self.marker_frames >= self.confirm:
@@ -126,7 +131,7 @@ class SummitGuard:
             return "hold"
         self.marker_frames = 0
         if self.locked:
-            self.clear = self.clear+1 if plan.found and not plan.at_dead_end and walking else 0
+            self.clear = self.clear+1 if plan.found and not plan.at_dead_end and walking and motion >= 2 else 0
             if self.clear >= max(8,self.confirm*2):
                 self.locked = False
         if not plan.found or plan.at_dead_end:

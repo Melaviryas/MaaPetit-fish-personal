@@ -165,6 +165,8 @@ class FishingAction(CustomAction):
         # Stationary fishing supports gold prioritization without stalling at freshwater ponds.
         target_quality = "gold_priority" if raw_quality in ("gold_priority", "gold_only") else "all"
 
+        if params.get("fish_personal"):
+            target_quality = raw_quality
         if not vision.bite_ready:
             runtime.log("缺少咬钩图标模板 resource/image/fishing/bite_icon.png，无法启动自动钓鱼。")
             return False
@@ -398,6 +400,9 @@ class FishingAction(CustomAction):
                     stop_reason = reached_reason
                     runtime.log(f"已满足自定义停止条件（{reached_reason}），定点自动钓鱼安全收尾。")
                     break
+                if already_cast and params.get("takeover") is False:
+                    runtime.log("检测到手动抛竿，当前方案未开启接管。")
+                    break
                 if already_cast:
                     if runtime.find_text(NO_STAMINA_KEYWORDS, roi=CENTER_TOAST_ROI, frame=pre_frame, ignore_case=True) is not None:
                         eat_res = try_fallback_eat(
@@ -438,6 +443,11 @@ class FishingAction(CustomAction):
                             used_coastal_detector = True
                             return detect_fish_shadows(frame, tracker=adaptive_tracker)
 
+                        if params.get("skip_empty") or target_quality == "gold_only":
+                            visible = _detect_stationary_fish(pre_frame)
+                            if not any(f.is_gold or target_quality != "gold_only" for f in visible):
+                                runtime.sleep(.35)
+                                continue
                         aim_res = aim_and_cast_reticle(
                             runtime,
                             adapter,

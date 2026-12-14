@@ -610,7 +610,9 @@ export const useAppStore = create<AppState>()(
 
     // 当前页面
     currentPage: 'main',
-    setCurrentPage: (page) => set({ currentPage: page }),
+    setCurrentPage: (page) => set({ currentPage:
+      get().projectInterface?.task?.some(t=>t.name==='fishing_summit') &&
+      !['main','assist','statistics','settings'].includes(page) ? 'main' : page }),
 
     settingsTargetSection: null,
     setSettingsTargetSection: (section) => set({ settingsTargetSection: section }),

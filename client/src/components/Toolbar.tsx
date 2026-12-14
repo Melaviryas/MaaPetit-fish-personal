@@ -1904,6 +1904,7 @@ export function Toolbar({
   const [paused,setPaused]=useState(false);
   useEffect(()=>{
     if(!instance?.isRunning && paused){
+      sessionStorage.removeItem("fish-paused");
       setPaused(false);
       window.dispatchEvent(new CustomEvent('fish-pause',{detail:false}));
       if(isTauri()) void fishInvoke('set_fishing_pause',{paused:false}).catch(()=>{});
@@ -1912,6 +1913,8 @@ export function Toolbar({
   async function togglePause(){
     try{
       await fishInvoke('set_fishing_pause',{paused:!paused});
+      if(!paused && instance) sessionStorage.setItem("fish-paused",instance.id);
+      else sessionStorage.removeItem("fish-paused");
       setPaused(!paused);
       window.dispatchEvent(new CustomEvent('fish-pause',{detail:!paused}));
     }catch{ window.alert('无法设置暂停，请检查程序目录写入权限。') }

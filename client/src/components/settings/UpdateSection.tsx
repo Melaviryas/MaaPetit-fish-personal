@@ -516,6 +516,12 @@ export function UpdateSection() {
     }
   };
 
+  if (projectInterface?.github?.includes('MaaPetit-fish-personal')) {
+    return <section id="section-update" className="space-y-4">
+      <h2 className="text-base font-bold text-text-primary">个人版更新</h2>
+      <p>为保留个人版功能，已停用原版自动更新。请从个人版 GitHub 发布页手动下载新版本。</p>
+    </section>;
+  }
   if (!(projectInterface?.mirrorchyan_rid || projectInterface?.github)) {
     return null;
   }

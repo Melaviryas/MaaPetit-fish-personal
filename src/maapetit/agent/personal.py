@@ -2,13 +2,14 @@
 from contextvars import ContextVar
 from functools import wraps
 from math import isfinite
+from typing import Callable, Any, cast
 
 from maapetit.agent.client_config import parse_custom_param
 
-_options: ContextVar[dict] = ContextVar("personal_fishing", default={})
+_options: ContextVar[dict[str,Any]] = ContextVar("personal_fishing", default={})
 
 
-def personal_run(fn):
+def personal_run[F: Callable[..., Any]](fn: F) -> F:
     @wraps(fn)
     def scoped(self, context, argv):
         settings = parse_custom_param(argv.custom_action_param)
@@ -17,10 +18,14 @@ def personal_run(fn):
             return fn(self, context, argv)
         finally:
             _options.reset(token)
-    return scoped
+    return cast(F,scoped)
 
 
-def enabled():
+def options() -> dict[str,Any]:
+    return _options.get()
+
+
+def enabled() -> bool:
     return bool(_options.get())
 
 

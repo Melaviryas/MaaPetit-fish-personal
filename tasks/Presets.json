@@ -2,8 +2,8 @@
   "preset": [
     {
       "name": "Fishing",
-      "label": "定点自动钓鱼",
-      "description": "站在岸边自动抛竿和收竿。",
+      "label": "$preset.Fishing.label",
+      "description": "$preset.Fishing.description",
       "icon": "Fish",
       "task": [
         {
@@ -14,8 +14,8 @@
     },
     {
       "name": "CoastalFishing",
-      "label": "海岸巡逻",
-      "description": "沿海岸寻找鱼影并绕过码头。",
+      "label": "$preset.CoastalFishing.label",
+      "description": "$preset.CoastalFishing.description",
       "icon": "Fish",
       "task": [
         {
@@ -26,8 +26,8 @@
     },
     {
       "name": "InlandLakeFishing",
-      "label": "鱼塘巡逻",
-      "description": "沿单白线巡逻，保留原版终点动作。",
+      "label": "$preset.InlandLakeFishing.label",
+      "description": "$preset.InlandLakeFishing.description",
       "icon": "Fish",
       "task": [
         {
@@ -38,8 +38,8 @@
     },
     {
       "name": "BazaarBridgeFishing",
-      "label": "星空街市绕桥",
-      "description": "沿 H 形路线依次访问桥角。",
+      "label": "$preset.BazaarBridgeFishing.label",
+      "description": "$preset.BazaarBridgeFishing.description",
       "icon": "Fish",
       "task": [
         {
@@ -50,8 +50,8 @@
     },
     {
       "name": "SummitFishing",
-      "label": "登峰巡逻",
-      "description": "沿双白线居中往返，适用于多层鱼塘。",
+      "label": "$preset.SummitFishing.label",
+      "description": "$preset.SummitFishing.description",
       "icon": "Fish",
       "task": [
         {

@@ -142,7 +142,7 @@ from maapetit.agent.network_recovery import (
     NetworkStopped,
 )
 from maapetit.agent.registration import agent_action
-from maapetit.agent.task_control import active_clock, task_time
+from maapetit.agent.task_control import active_clock, active_session, task_time
 from maapetit.agent.tree_chopping_line import (
     GAME_DEFAULT_SUNRISE_H,
     GAME_DEFAULT_SUNSET_H,
@@ -554,6 +554,7 @@ class _ContinuousLinePatrol:
         self._cam = (lambda *a, **kw: relative_camera(*a, **kw)) if camera_move_fn is None else camera_move_fn
         self._sunrise_h: float = float(sunrise_h)
         self._sunset_h: float = float(sunset_h)
+        self._walk_generation = -1
         self.force_sprint = False
         self.walking: bool = False
         self.walk_seconds: float = 0.0
@@ -579,9 +580,12 @@ class _ContinuousLinePatrol:
         return light
 
     def start_walk(self, adapter: ForegroundInput) -> None:
-        if self.walking:
+        session = active_session()
+        generation = session.generation if session else 0
+        if self.walking and self._walk_generation == generation:
             return
         adapter.check()
+        self._walk_generation = generation
         adapter._down(adapter.bindings.get("forward"))
         self.walking = True
 
@@ -1696,7 +1700,11 @@ def run_inland_lake_fishing(
             now_t = task_time.monotonic()
             seg_res = _segment_frame(frame)
             water_mask = seg_res.water_mask if (seg_res is not None and seg_res.water_px >= 2000) else None
-            can_scan_fish = now_t >= skip_fish_until
+            summit_view = _plan_frame(frame, seg_res=seg_res) if summit else None
+            can_scan_fish = now_t >= skip_fish_until and (
+                summit_view is None or (summit_view.found and not summit_view.at_dead_end
+                    and guard.gap is None and guard.marker_frames == 0 and summit_view.dist_to_line_px <= 65)
+            )
             castable = (
                 filter_castable_inland_fishes(
                     _detect_fish_with_water(frame, water_mask=water_mask),
@@ -1766,6 +1774,14 @@ def run_inland_lake_fishing(
                             footprints_vision=footprints_vision,
                             footprints_state=footprints_state,
                         )
+                        if summit:
+                            # Reacquire the road before permitting another approach. Never
+                            # restart the broad startup scan after a cast.
+                            previous = None
+                            guard.still = None
+                            guard.gap = task_time.monotonic()
+                            guard.streak = 0
+                            new_skip_until = max(new_skip_until, guard.gap + 1.5)
                         if new_skip_until > skip_fish_until:
                             skip_fish_until = new_skip_until
                         if school_status == "stop":
@@ -1783,7 +1799,7 @@ def run_inland_lake_fishing(
                 else:
                     approaching_fish = True
 
-            plan = _plan_frame(frame, seg_res=seg_res)
+            plan = summit_view if summit_view is not None else _plan_frame(frame, seg_res=seg_res)
             if summit:
                 motion = (math.hypot(*_measure_ground_shift_px(previous,frame))
                           if previous is not None and patrol.walking else 0.)
@@ -1800,12 +1816,15 @@ def run_inland_lake_fishing(
                     if action == "stop":
                         runtime.log("登峰巡逻：超出断线或无位移保护限制，停止移动。")
                         counters.stop_reason = "双线丢失或卡住"
-                        break
+                        return InlandLakeFishingResult(False, counters.catches, counters.casts,
+                                                       counters.eats, patrol.grid_steps, "line_lost")
                     if action == "turn":
                         runtime.log("双排 T 形终点已确认，执行掉头。")
                         if not smooth_white_line_turnaround(runtime,adapter,plan_fn=_plan_frame,camera_move_fn=patrol._cam):
                             counters.stop_reason = "掉头后未找回双线"
-                            break
+                            runtime.log(counters.stop_reason)
+                            return InlandLakeFishingResult(False, counters.catches, counters.casts,
+                                                           counters.eats, patrol.grid_steps, "turn_failed")
                         guard.gap = task_time.monotonic()
                         patrol.last_bearing_deg = 0
                     elif action == "correct":

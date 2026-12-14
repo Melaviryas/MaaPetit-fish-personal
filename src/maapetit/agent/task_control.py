@@ -501,6 +501,7 @@ class ForegroundSession:
         if enabled() and self._manual_pause.is_file() and self.begin_pause() is not None:
             try:
                 self.release_inputs()
+                self._generation += 1
                 while self._manual_pause.is_file():
                     if self.stopped():
                         raise TaskStopped("任务已停止。")
@@ -609,6 +610,10 @@ class ForegroundSession:
                 if not active.window_alive():
                     self.window_closed()
                 now = wall_time.monotonic()
+                if enabled() and self._manual_pause.is_file():
+                    stable_since = None
+                    wall_time.sleep(.08)
+                    continue
                 if active.foreground():
                     stable_since = now if stable_since is None else stable_since
                     if now-stable_since >= .15:

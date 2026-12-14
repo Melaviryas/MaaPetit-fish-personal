@@ -60,3 +60,13 @@ def test_unlimited_spot():
     assert ctrl.check(1) is None
     t[0]=111
     assert ctrl.check(1)
+
+
+def test_repeated_end_does_not_walk_past_marker():
+    guard = SummitGuard(locked=True)
+    marker=LineContour2DPlan(True,True)
+    assert guard.observe(marker,1,False,0)=='hold'
+    assert guard.observe(marker,4,False,0)=='stop'
+    for i in range(20):
+        guard.observe(LineContour2DPlan(True,False),5+i,True,0)
+    assert guard.locked

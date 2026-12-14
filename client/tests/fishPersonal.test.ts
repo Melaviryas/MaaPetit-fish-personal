@@ -20,6 +20,7 @@ test('shared settings and isolated distances reach the agent',()=>{
  expect(specific(mode,{candidate:-1}).candidate).toBe(560);
 });
 test('v2 round trip does not leak common settings',async()=>{
+ save("first",{candidate:640});
  const line=await buildTabConfigExportText({id:'a',name:'测试',selectedTasks:[task],isRunning:false},'MaaPetit');
  expect(line).toContain('tab-sharing/v2/');
  const res=await importTabConfigFromText('MaaPetit',line);

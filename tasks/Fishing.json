@@ -1674,8 +1674,8 @@
     },
     {
       "name": "fishing_summit",
-      "label": "登峰巡逻",
-      "description": "沿双白线居中往返，适用于多层鱼塘。",
+      "label": "$preset.SummitFishing.label",
+      "description": "$preset.SummitFishing.description",
       "group": [
         "periodic"
       ],
