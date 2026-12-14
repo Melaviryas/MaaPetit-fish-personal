@@ -1,0 +1,65 @@
+name: Personal Windows x64
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: '发布 v0.4（仅限 main）'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: client/package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: client/src-tauri
+      - name: Build Windows portable package
+        shell: pwsh
+        run: |
+          ./scripts/build.ps1 -Action Package -InstallerMode Skip
+          if ($LASTEXITCODE -ne 0) { throw "Build failed" }
+          $zip = Get-ChildItem artifacts/*win*x86_64.zip
+          if ($zip.Count -ne 1) { throw "Expected one ZIP" }
+          Expand-Archive $zip.FullName -DestinationPath .build/verify
+          foreach ($part in @("MaaPetit.exe","interface.json","python.exe","fish_det.onnx")) {
+            if (!(Get-ChildItem .build/verify -Recurse -File -Filter $part)) { throw "Missing $part" }
+          }
+          Copy-Item $zip.FullName artifacts/MaaPetit-fish-personal-v0.4-win-x64.zip
+      - uses: actions/upload-artifact@v6
+        with:
+          name: personal-windows
+          path: artifacts/MaaPetit-fish-personal-v0.4-win-x64.zip
+          if-no-files-found: error
+  publish:
+    if: inputs.publish && github.ref == 'refs/heads/main' && github.repository == 'Melaviryas/MaaPetit-fish-personal'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: personal-windows
+      - run: |
+          sha256sum *.zip > SHA256SUMS
+          gh release create v0.4 --target "$GITHUB_SHA" --title "MaaPetit-fish-personal v0.4" --notes-file releases/v0.4.md *.zip SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
