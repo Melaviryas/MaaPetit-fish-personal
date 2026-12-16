@@ -686,7 +686,7 @@ export const useAppStore = create<AppState>()(
 
     // 当前页面（浏览器端刷新后会等 interface 加载完成再恢复 sessionStorage 中的页面）
     currentPage: 'main',
-    setCurrentPage: (page) => set({ currentPage: ['main','statistics','assist','testLogs','settings'].includes(page) ? page : 'main' }),
+    setCurrentPage: (page) => set({ currentPage: ['main','statistics','assist','cook','testLogs','settings'].includes(page) ? page : 'main' }),
 
     settingsTargetSection: null,
     setSettingsTargetSection: (section) => set({ settingsTargetSection: section }),

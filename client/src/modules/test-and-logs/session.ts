@@ -19,6 +19,7 @@ export interface Run extends Summary {
   log:string[];
   debug:string[];
   images:string[];
+  rounds?:number;
   finish?:string;
   final?:string;
   outcome?:string;
@@ -66,7 +67,7 @@ export function restoreRuns(){
       for(const run of prev)if(!run.end)run.end=run.paused||run.start;
       const runs=[...useRuns.getState().runs,...prev].slice(0,2);
       useRuns.setState({runs});
-      const ordinary=runs.find(r=>!r.settings.test_mode);
+      const ordinary=runs.find(r=>!r.settings.test_mode&&r.settings.mode!=='auto_cook');
       if(ordinary)display(ordinary);
       persist();
     };
@@ -76,7 +77,7 @@ export function restoreRuns(){
 function update(run:Run,summary=false){
   const runs=useRuns.getState().runs;
   useRuns.setState({runs:[{...run},...runs.slice(1)]});
-  if(summary&&!run.settings.test_mode)display(run);
+  if(summary&&!run.settings.test_mode&&run.settings.mode!=='auto_cook')display(run);
   if(run.end)persist();
   else timer??=window.setTimeout(persist,2500);
 }
@@ -91,7 +92,7 @@ export function beginRun(instance:string,name:string,mode:string,id:string,test?
   const run:Run={instance,name,start:Date.now(),end:0,paused:0,excluded:0,count:0,priced:0,revenue:0,
     log:[],debug:[],images:[],session:String(snapshot?.run_id||''),settings:snapshot??{mode,...host().snapshot(mode,id),...(test?{test_mode:test}:{})}};
   useRuns.setState({runs:[run,...runs.slice(0,1)]});
-  if(!test)display(run);
+  if(!test&&mode!=='auto_cook')display(run);
   appendRunLog(instance,'启动方案 '+name);
   persist();
 }
@@ -121,7 +122,7 @@ export function appendRunLog(instance:string,message:string){
 export function receiveAgentLine(instance:string,line:string){
   if(!line.startsWith('MP041 '))return false;
   try{
-    const {kind,session,text,file,images,final,outcome}=JSON.parse(line.slice(6));
+    const {kind,session,text,file,images,final,outcome,rounds}=JSON.parse(line.slice(6));
     if(typeof text!=='string'||typeof session!=='string'||!/^[a-f0-9]{32}$/.test(session))return false;
     const runs=useRuns.getState().runs;
     const index=runs.findIndex((r,i)=>r.instance===instance&&(r.session===session||
@@ -129,6 +130,10 @@ export function receiveAgentLine(instance:string,line:string){
     if(index<0)return true;
     const run=runs[index];
     if(run.finish)return true;
+    if(run.settings.mode==='auto_cook'){
+      if(kind==='catch')return true;
+      if(Number.isSafeInteger(rounds)&&rounds>=0)run.rounds=rounds;
+    }
     run.session=session;
     const validFile=(name:unknown):name is string=>typeof name==='string'&&name.startsWith(session+'-')&&/^[a-f0-9]{32}-[0-3]\.jpg$/.test(name);
     if(kind==='navigation_pause'&&!run.end&&!index){

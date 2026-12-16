@@ -38,7 +38,15 @@ _RETIRED_UI = re.compile(
 
 
 def _assert_fishing_ui(name: str, path: Path) -> None:
-    if found := _RETIRED_UI.search(path.read_text(encoding="utf-8")):
+    content = path.read_text(encoding="utf-8")
+    if name.startswith("resource/i18n/"):
+        import json
+        content = json.dumps({k: v for k, v in json.loads(content).items()
+                              if k != "task.auto_cook.label" or v not in
+                              ("自动做菜", "Auto-Cooking", "Tự động nấu ăn")}, ensure_ascii=False)
+    if path.suffix in (".js", ".mjs"):
+        content = content.replace('"自动做菜"', '').replace("'自动做菜'", '')
+    if found := _RETIRED_UI.search(content):
         raise ValueError(f"Retired non-fishing UI in {name}: {found[0]}")
 
 

@@ -4,6 +4,7 @@ import type { TaskRunFilterOptions } from '@/utils/taskRunFilter';
 export type AutoConnectPhase = 'idle' | 'searching' | 'connecting' | 'loading_resource';
 
 export interface TaskStartOptions extends TaskRunFilterOptions {
+  cooking?: import('@/utils/cooking').CookingSettings;
   pondTest?: 'inspect'|'route';
   calibration?: 'cast_aim_calibration_coastal'|'cast_aim_calibration_pond'|'clear_cast_aim_cache';
   /** 自动连接阶段变化回调（用于 UI 状态更新） */

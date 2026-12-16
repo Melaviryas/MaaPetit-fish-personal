@@ -458,6 +458,27 @@ mod maintenance_activity_tests {
     use super::*;
 
     #[test]
+    fn cooking_fishing_and_patrol_share_exclusive_admission() {
+        for first in ["cook", "fish", "patrol"] {
+            let state = Arc::new(MaaState::default());
+            let events = crate::EventBus::new(8);
+            let run = |id: &str| crate::ActiveRun {
+                id: id.into(),
+                trigger: crate::RunTrigger::Manual,
+                started_at: 42,
+                policy: None,
+            };
+            let _permit = Reservation::acquire(&state, first, run(first), &events).unwrap();
+            for other in ["cook", "fish", "patrol"] {
+                assert!(matches!(
+                    Reservation::acquire(&state, other, run(other), &events),
+                    Err(AdmissionError::Busy)
+                ));
+            }
+        }
+    }
+
+    #[test]
     fn accepted_submission_survives_late_cleanup_before_receiver_polls() {
         let state = Arc::new(MaaState::default());
         let events = crate::EventBus::new(8);

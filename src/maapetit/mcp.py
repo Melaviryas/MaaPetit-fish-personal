@@ -100,7 +100,7 @@ def visible(task):
     # Expose plans, not setup, calibration or recovery helper actions.
     name = task.get("name", "")
     if name.startswith("__MXU_PRETASK__") or name in {
-        "auto_recovery", "cast_aim_calibration_coastal", "cast_aim_calibration_pond", "clear_cast_aim_cache"
+        "auto_cook", "auto_recovery", "cast_aim_calibration_coastal", "cast_aim_calibration_pond", "clear_cast_aim_cache"
     }:
         return False
     if task.get("developer_only") is True or task.get("entry") == ROUTE_TEST_ENTRY:

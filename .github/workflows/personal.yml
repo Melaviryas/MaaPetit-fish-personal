@@ -1,7 +1,7 @@
 name: Personal Windows x64
 on:
   push:
-    branches: ['main', 'personal-v0.6.0']
+    branches: ['main', 'personal-v0.6.1']
     paths: ['interface.json', 'tasks/**', 'options/**', 'resource/**', 'releases/**', 'README.md', 'CHANGELOG.md', 'ver*.txt', 'src/**', 'client/**', 'tests/**', 'scripts/**', '.github/workflows/personal.yml']
   workflow_dispatch:
     inputs:
@@ -74,6 +74,13 @@ jobs:
               throw "Mismatched portable file: $file"
             }
           }
+          $env:MAAFW_BINARY_PATH = (Resolve-Path .build/verify/maafw).Path
+          $smoke = (Resolve-Path scripts/check_cooking_package.py).Path
+          Push-Location .build/verify
+          try {
+            ./python/python.exe -B $smoke
+            if ($LASTEXITCODE -ne 0) { throw "Cooking package verification failed" }
+          } finally { Pop-Location }
           Copy-Item $zip.FullName "artifacts/MaaPetit-fish-personal-v$version-win-x64.zip"
       - uses: actions/upload-artifact@v6
         with:
@@ -86,6 +93,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v6
         with:
@@ -98,12 +106,25 @@ jobs:
           package="MaaPetit-fish-personal-v${version}-win-x64.zip"
           test -f "$package" && test -f "releases/v${version}.md"
           sha256sum "$package" > SHA256SUMS
-          test "$version" = "0.6.0"
+          test "$version" = "0.6.1"
+          for attempt in {1..90}; do
+            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&head_sha=$GITHUB_SHA" --jq '.workflow_runs[0].conclusion // "pending"')
+            if [ "$result" = success ]; then break; fi
+            test "$result" = pending || exit 1
+            sleep 20
+          done
+          test "$result" = success
           latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
           test "$latest" = "$GITHUB_SHA" || { echo "A newer candidate superseded this build"; exit 0; }
           tag="v${version}"
           if gh release view "$tag" >/dev/null 2>&1; then echo "Release $tag already exists"; exit 0; fi
           gh release create "$tag" --target "$GITHUB_SHA" --latest \
-            --title "MaaPetit-fish-personal v${version} Windows 测试版（beta.8 个人版）" --notes-file "releases/v${version}.md" "$package" SHA256SUMS
+            --title "MaaPetit-fish-personal v${version} Windows 实机测试包（beta.8 个人版）" --notes-file "releases/v${version}.md" "$package" SHA256SUMS
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          mkdir verified
+          gh release download "$tag" --dir verified --pattern "$package" --pattern SHA256SUMS
+          cmp SHA256SUMS verified/SHA256SUMS
+          (cd verified && sha256sum -c SHA256SUMS && unzip -tq "$package")
+          cat SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}

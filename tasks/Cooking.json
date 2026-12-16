@@ -1,0 +1,269 @@
+{
+  "option": {
+    "AutoCook_MaxQuality": {
+      "type": "select",
+      "label": "$option.AutoCook_MaxQuality.label",
+      "description": "$option.AutoCook_MaxQuality.description",
+      "default_case": "blue",
+      "cases": [
+        {
+          "name": "white",
+          "label": "$option.AutoCook_MaxQuality.case.white",
+          "pipeline_override": {
+            "MaaPetit_AutoCook": {
+              "custom_action_param": {
+                "max_quality": "white"
+              }
+            }
+          }
+        },
+        {
+          "name": "blue",
+          "label": "$option.AutoCook_MaxQuality.case.blue",
+          "pipeline_override": {
+            "MaaPetit_AutoCook": {
+              "custom_action_param": {
+                "max_quality": "blue"
+              }
+            }
+          }
+        },
+        {
+          "name": "purple",
+          "label": "$option.AutoCook_MaxQuality.case.purple",
+          "pipeline_override": {
+            "MaaPetit_AutoCook": {
+              "custom_action_param": {
+                "max_quality": "purple"
+              }
+            }
+          }
+        },
+        {
+          "name": "gold",
+          "label": "$option.AutoCook_MaxQuality.case.gold",
+          "pipeline_override": {
+            "MaaPetit_AutoCook": {
+              "custom_action_param": {
+                "max_quality": "gold"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "AutoCook_MaxBatch": {
+      "type": "switch",
+      "label": "$option.AutoCook_MaxBatch.label",
+      "description": "$option.AutoCook_MaxBatch.description",
+      "default_case": "Yes",
+      "cases": [
+        {
+          "name": "Yes",
+          "label": "$option.common.on",
+          "pipeline_override": {
+            "MaaPetit_AutoCook": {
+              "custom_action_param": {
+                "auto_max_batch": true
+              }
+            }
+          }
+        },
+        {
+          "name": "No",
+          "label": "$option.common.off",
+          "pipeline_override": {
+            "MaaPetit_AutoCook": {
+              "custom_action_param": {
+                "auto_max_batch": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "AutoCook_MaxRounds": {
+      "type": "select",
+      "label": "$option.AutoCook_MaxRounds.label",
+      "description": "$option.AutoCook_MaxRounds.description",
+      "default_case": "unlimited",
+      "cases": [
+        {
+          "name": "unlimited",
+          "label": "$option.AutoCook_MaxRounds.case.unlimited",
+          "pipeline_override": {
+            "MaaPetit_AutoCook": {
+              "custom_action_param": {
+                "max_rounds": 0
+              }
+            }
+          }
+        },
+        {
+          "name": "5",
+          "label": "$option.AutoCook_MaxRounds.case.5",
+          "pipeline_override": {
+            "MaaPetit_AutoCook": {
+              "custom_action_param": {
+                "max_rounds": 5
+              }
+            }
+          }
+        },
+        {
+          "name": "10",
+          "label": "$option.AutoCook_MaxRounds.case.10",
+          "pipeline_override": {
+            "MaaPetit_AutoCook": {
+              "custom_action_param": {
+                "max_rounds": 10
+              }
+            }
+          }
+        },
+        {
+          "name": "15",
+          "label": "$option.AutoCook_MaxRounds.case.15",
+          "pipeline_override": {
+            "MaaPetit_AutoCook": {
+              "custom_action_param": {
+                "max_rounds": 15
+              }
+            }
+          }
+        },
+        {
+          "name": "20",
+          "label": "$option.AutoCook_MaxRounds.case.20",
+          "pipeline_override": {
+            "MaaPetit_AutoCook": {
+              "custom_action_param": {
+                "max_rounds": 20
+              }
+            }
+          }
+        },
+        {
+          "name": "custom",
+          "label": "$option.AutoCook_MaxRounds.case.custom",
+          "pipeline_override": {
+            "MaaPetit_AutoCook": {
+              "custom_action_param": {
+                "max_rounds": -1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "AutoCook_MiracleFeastScreenshot": {
+      "type": "switch",
+      "label": "$option.AutoCook_MiracleFeastScreenshot.label",
+      "description": "$option.AutoCook_MiracleFeastScreenshot.description",
+      "default_case": "No",
+      "cases": [
+        {
+          "name": "Yes",
+          "label": "$option.common.on",
+          "option": [
+            "AutoCook_MiracleFeastScreenshotDir",
+            "AutoCook_MiracleFeastScreenshotMaskUid"
+          ],
+          "pipeline_override": {
+            "MaaPetit_AutoCook": {
+              "custom_action_param": {
+                "auto_miracle_feast_screenshot": true
+              }
+            }
+          }
+        },
+        {
+          "name": "No",
+          "label": "$option.common.off",
+          "pipeline_override": {
+            "MaaPetit_AutoCook": {
+              "custom_action_param": {
+                "auto_miracle_feast_screenshot": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "AutoCook_MiracleFeastScreenshotDir": {
+      "type": "input",
+      "label": "$option.AutoCook_MiracleFeastScreenshotDir.label",
+      "description": "$option.AutoCook_MiracleFeastScreenshotDir.description",
+      "inputs": [
+        {
+          "name": "directory",
+          "default": "",
+          "placeholder": "config/cooking_screenshots/miracle_feast",
+          "input_type": "directory",
+          "pipeline_type": "string"
+        }
+      ],
+      "pipeline_override": {
+        "MaaPetit_AutoCook": {
+          "custom_action_param": {
+            "miracle_feast_screenshot_dir": "{directory}"
+          }
+        }
+      }
+    },
+    "AutoCook_MiracleFeastScreenshotMaskUid": {
+      "type": "switch",
+      "label": "$option.AutoCook_MiracleFeastScreenshotMaskUid.label",
+      "description": "$option.AutoCook_MiracleFeastScreenshotMaskUid.description",
+      "default_case": "Yes",
+      "cases": [
+        {
+          "name": "Yes",
+          "label": "$option.common.on",
+          "pipeline_override": {
+            "MaaPetit_AutoCook": {
+              "custom_action_param": {
+                "miracle_feast_screenshot_mask_uid": true
+              }
+            }
+          }
+        },
+        {
+          "name": "No",
+          "label": "$option.common.off",
+          "pipeline_override": {
+            "MaaPetit_AutoCook": {
+              "custom_action_param": {
+                "miracle_feast_screenshot_mask_uid": false
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "task": [
+    {
+      "name": "auto_cook",
+      "label": "$task.auto_cook.label",
+      "description": "$task.auto_cook.description",
+      "group": [
+        "periodic"
+      ],
+      "default_check": false,
+      "entry": "MaaPetit_AutoCook",
+      "controller": [
+        "petit_windows",
+        "petit_linux_gamescope",
+        "petit_linux_portal",
+        "petit_macos"
+      ],
+      "option": [
+        "AutoCook_MaxQuality",
+        "AutoCook_MaxBatch",
+        "AutoCook_MaxRounds",
+        "AutoCook_MiracleFeastScreenshot"
+      ]
+    }
+  ]
+}

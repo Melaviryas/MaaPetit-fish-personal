@@ -2,18 +2,26 @@
 
 这是我基于 [architect9331/MaaPetit](https://github.com/architect9331/MaaPetit) 维护的《星布谷地》个人钓鱼辅助分支。
 
-**v0.6.0 · Windows x64 实机测试包** ｜ [下载个人版更新](https://github.com/Melaviryas/MaaPetit-fish-personal/releases) ｜ [完整更新日志](CHANGELOG.md)
+**v0.6.1 · Windows x64 实机测试包** ｜ [下载个人版更新](https://github.com/Melaviryas/MaaPetit-fish-personal/releases) ｜ [完整更新日志](CHANGELOG.md)
 
-本版以 [MaaPetit v0.2.6-beta.8](https://github.com/architect9331/MaaPetit/tree/v0.2.6-beta.8) 为基础，保留自动钓鱼、常驻辅助、统计和必要设置，接入个人版界面、路线及「测试与日志」模块。非钓鱼工作台、社区工具及其服务、数据和运行入口不随本版交付。上游完整功能和教程请以原项目为准。
+本版以 [MaaPetit v0.2.6-beta.8](https://github.com/architect9331/MaaPetit/tree/v0.2.6-beta.8) 为基础，保留自动钓鱼、独立自动做菜、常驻辅助、统计和必要设置，接入个人版界面、路线及「测试与日志」模块。非钓鱼工作台、社区工具及其服务、数据和运行入口不随本版交付。上游完整功能和教程请以原项目为准。
 
 ## 从这里开始
 
-1. 从发布页 Assets 下载 **MaaPetit-fish-personal-v0.6.0-win-x64.zip**，不要下载 Source code。可用 PowerShell 的 Get-FileHash 核对 SHA256SUMS。
+1. 从发布页 Assets 下载 **MaaPetit-fish-personal-v0.6.1-win-x64.zip**，不要下载 Source code。可用 PowerShell 的 Get-FileHash 核对 SHA256SUMS。
 2. 完整解压到一个新的可写目录，运行 **MaaPetit.exe**。不要覆盖旧版目录；先不导入旧配置。上游自动更新已停用。
 3. 按游戏实际窗口连接，打开「自动流」添加或选择方案。需要调参时，从方案打开「检测预览」。两个悬浮窗入口联动，启动任务时自动打开默认关闭。
 4. 打开「测试与日志」先做**仅检测**，再对齐路线做**仅巡逻**。巡逻会移动角色，最长 10 分钟；两项测试都不会抛竿或计入渔获。准备好后，返回自动流正式开始。请勿无人值守。
 
-## 最新更新 · v0.6.0
+## 最新更新 · v0.6.1
+
+- 新增独立的「自动做菜」页面。先在灶台打开烹饪界面并选菜，再点开始。默认蓝色及以下、每轮尽量做满 5 份、不限轮数、关闭奇迹盛宴截图。截图仅保存在本地，默认遮挡 UID。
+- 可选 5、10、15、20 轮或自定义 1 至 2147483647 轮。一锅计一轮。每轮开火前复核品质，材料不足、失焦或无法确认界面时停止。做菜与钓鱼、仅巡逻互斥，运行记录见「测试与日志」。
+- 保留五种钓鱼方案和旧账本路径。修复 Rust Clippy 遗留文档注释错误。
+
+无需旧补丁。请先备份整个 `config/fishing_stats`，保留 default.json 和 CN 子目录。个人构建未签名，`signature_missing` 为预期提示。SHA256SUMS 仅供核对下载内容。未实机验证。
+
+## v0.6.0 基础功能
 
 - 从 MaaPetit v0.2.6-beta.8 重新接入个人版。海岸巡逻、星空街市绕桥、鱼塘巡逻沿用上游方案；直线折返与环岛（实验）单独保留。
 - 自动流按「通用设置／方案设置／高级参数」排列。接入原版教程文档、调参与标定、模型和时段选项；保留个人悬浮窗和两个联动入口。
@@ -53,4 +61,4 @@
 
 ## 后续规划
 
-未来考虑通过 ChatGPT 电脑操作辅助异常恢复；v0.6.0 不启用 AI 自动重试。
+未来考虑通过 ChatGPT 电脑操作辅助异常恢复；v0.6.1 不启用 AI 自动重试。

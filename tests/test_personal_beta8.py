@@ -29,6 +29,7 @@ def test_agent_exposes_only_fishing_and_support_nodes():
     from maapetit.agent.registration import _ACTION_TYPES
     root = Path(__file__).resolve().parents[1]
     allowed = {
+        "maapetit.auto_cook",
         "LogMessageAction", "PressConfiguredKeyAction", "maapetit.click_recognized",
         "maapetit.close_game", "maapetit.start_game", "maapetit.game_key",
         "maapetit.exploration", "maapetit.feature_settings",

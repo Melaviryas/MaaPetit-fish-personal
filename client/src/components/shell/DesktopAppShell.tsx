@@ -1,3 +1,4 @@
+import {CookingPage} from './CookingPage';
 import { Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/stores/appStore';
@@ -75,6 +76,7 @@ export function DesktopAppShell({
 
   const renderMainRoute = () => {
     switch (currentPage) {
+      case 'cook': return <CookingPage/>;
       case 'testLogs':
         return <TestAndLogs/>;
       case 'statistics':

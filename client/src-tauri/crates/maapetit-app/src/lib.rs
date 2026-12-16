@@ -20,6 +20,9 @@ pub fn apply_capture_settings(project: &AppConfigState) {
 
 /// Developer-only tasks cannot be appended to an existing queue.
 pub fn check_entry(project: &AppConfigState, entry: &str, group: bool) -> Result<(), String> {
+    if entry == "MaaPetit_AutoCook" && !group {
+        return Err("自动做菜不能追加到队列".into());
+    }
     if project.project().is_some_and(|pi| {
         pi.tasks.iter().any(|def| def["name"] == "fishing_summit")
             && !pi.tasks.iter().any(|def| def["entry"] == entry)
@@ -71,6 +74,9 @@ impl RunPlan {
     pub fn parse(project: &AppConfigState, mut request: TaskStart) -> Result<Self, String> {
         if request.instance_id.trim().is_empty() || request.tasks.is_empty() {
             return Err("实例和任务不能为空".into());
+        }
+        if request.tasks.len() > 1 && request.tasks.iter().any(|t| t.entry == "MaaPetit_AutoCook") {
+            return Err("自动做菜必须单独运行".into());
         }
         let selected: Vec<_> = request
             .tasks

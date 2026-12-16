@@ -29,7 +29,7 @@ from personal_runtime_policy import verify_frontend_bundle, verify_runtime_sourc
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / ".build" / "downloads"
 SOURCE_DIRS = ("src", "ai", "client", "resource", "tasks", "options", "docs", "build", "scripts", "tests", "licenses", "changelog.d", "releases", ".github")
-SOURCE_FILES = ("interface.json", "ver0.6.0.txt", ".gitignore", ".gitattributes", ".node-version",
+SOURCE_FILES = ("interface.json", "ver0.6.1.txt", ".gitignore", ".gitattributes", ".node-version",
                 ".python-version", "rust-toolchain.toml", "pyproject.toml", "uv.lock",
                 "AGENTS.md", "requirements.macos.txt", "requirements.macos.lock",
                 "README.md", "README.en.md", "CHANGELOG.md",

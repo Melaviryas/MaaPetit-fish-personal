@@ -1,3 +1,4 @@
+import {cookingParams} from '@/utils/cooking';
 import { fishingBusy } from '@/services/fishingService';
 import { beginRun,pauseRun } from '@/services/fishingRun';
 import { isFish, firstRunOverlay, prepareFishRun, supportsTest, retainedOverrides } from '@/utils/fishPersonal';
@@ -393,7 +394,8 @@ export function Toolbar({
     async (targetInstance: Instance, options?: TaskStartOptions): Promise<StartOutcome> => {
       const { onPhaseChange, startFromTaskId, singleTaskId } = options || {};
       const targetId = targetInstance.id;
-      const targetTasks = targetInstance.selectedTasks || [];
+      const cooking = options?.cooking && cookingParams(options.cooking);
+      const targetTasks = cooking ? [{id:'standalone-cook',taskName:'auto_cook',enabled:true,expanded:false,optionValues:{}}] : targetInstance.selectedTasks || [];
       lastStartCancelledRef.current = false;
 
       const failStart = (reason: string): StartOutcome => {
@@ -408,9 +410,10 @@ export function Toolbar({
 
       // UID is confirmed inside the game task before consulting period state.
       const candidates = filterTasksForRun(targetTasks, { startFromTaskId, singleTaskId });
-      if (candidates.length!==1 || !isFish(candidates[0].taskName)) return failStart('请选择一个钓鱼方案');
+      if (options?.cooking && (!cooking || options.pondTest || options.calibration)) return failStart('烹饪参数无效');
+      if (candidates.length!==1 || (!cooking && !isFish(candidates[0].taskName))) return failStart('请选择一个钓鱼方案');
       const testMode=options?.pondTest;
-      const isolatedRun=Boolean(testMode||options?.calibration);
+      const isolatedRun=Boolean(cooking||testMode||options?.calibration);
       // A test observes/moves the existing game, never starts a configured program
       // or runs an external preparation command. It also ignores that command's secrets.
       const runPreActions=isolatedRun?[]:(targetInstance.preActions ?? []);
@@ -570,7 +573,7 @@ export function Toolbar({
 
       // Portal permissions, custom controllers and MXU-only entries still need
       // interactive discovery or client-defined overrides.
-      const useSavedPlan = !isFish(candidates[0].taskName) &&
+      const useSavedPlan = !cooking && !isFish(candidates[0].taskName) &&
         (controller.type === 'Win32' ||
           (controller.type === 'Linux' && controller.linux?.pipewire_source === 'Gamescope')) &&
         compatibleTasks.every(task =>
@@ -1412,9 +1415,12 @@ export function Toolbar({
         const cfg=taskConfigs[0];
         const overrides=JSON.parse(cfg.pipeline_override);
         const agentNodes=overrides.filter((item:Record<string,{custom_action_param?:object}>)=>item[cfg.entry]?.custom_action_param);
-        if(!agentNodes.length)throw Error('未确认钓鱼参数，已取消');
-        const values=Object.assign({}, ...agentNodes.map((item:any)=>item[cfg.entry].custom_action_param), prepareFishRun(candidates[0].taskName,candidates[0].id,testMode));
-        if(options?.calibration){
+        if(!cooking&&!agentNodes.length)throw Error('未确认钓鱼参数，已取消');
+        const values=cooking ? {...cooking,mode:'auto_cook',run_id:crypto.randomUUID().replaceAll('-','')} : Object.assign({}, ...agentNodes.map((item:any)=>item[cfg.entry].custom_action_param), prepareFishRun(candidates[0].taskName,candidates[0].id,testMode));
+        if(cooking){
+          if(cfg.entry!=='MaaPetit_AutoCook')throw Error('烹饪任务入口不匹配');
+          cfg.pipeline_override=JSON.stringify([...retainedOverrides(overrides,cfg.entry),{[cfg.entry]:{custom_action_param:values}}]);
+        } else if(options?.calibration){
           const helper=projectInterface?.task?.find(t=>t.name===options.calibration);
           if(!helper||testMode||isFish(helper.name))throw Error('未找到独立标定任务');
           taskConfigs[0]={...cfg,entry:helper.entry,task_name:helper.name,pipeline_override:JSON.stringify(retainedOverrides(overrides,cfg.entry))};
@@ -1444,7 +1450,8 @@ export function Toolbar({
 
         beginTaskStart(targetId);
         if(isTauri()) await fishInvoke('set_fishing_pause',{paused:false});
-        if(!options?.calibration)beginRun(targetId,targetInstance.name,candidates[0].taskName,candidates[0].id,testMode,values);
+        if(cooking)beginRun(targetId,'自动做菜','auto_cook',cfg.entry,undefined,{mode:'auto_cook',run_id:values.run_id,max_rounds:cooking.max_rounds});
+        else if(!options?.calibration)beginRun(targetId,targetInstance.name,candidates[0].taskName,candidates[0].id,testMode,values);
         updateInstance(targetId, { isRunning: true, runFrameSize });
         setInstanceTaskStatus(targetId, 'Running');
         setShowAddTaskPanel(false);
@@ -1468,7 +1475,7 @@ export function Toolbar({
           useSavedPlan ? configRevision() : undefined,
         );
         preparation = 'submitted';
-        if (startedTaskIds.length && !testMode && !options?.calibration) firstRunOverlay(useAppStore.getState());
+        if (startedTaskIds.length && !cooking && !testMode && !options?.calibration) firstRunOverlay(useAppStore.getState());
 
         await registerSubmittedTaskNames(targetId, startedTaskIds, taskNames);
 

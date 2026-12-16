@@ -1,0 +1,11 @@
+MaaPetit-fish-personal v0.6.1 · Windows x64 实机测试包
+
+- 新增独立的「自动做菜」页面。先在灶台打开烹饪界面并选菜，再点开始。默认蓝色及以下、每轮尽量做满 5 份、不限轮数、关闭奇迹盛宴截图。截图仅保存在本地，默认遮挡 UID。
+- 可选 5、10、15、20 轮或自定义 1 至 2147483647 轮。一锅计一轮。每轮开火前复核品质，材料不足、失焦或无法确认界面时停止。做菜与钓鱼、仅巡逻互斥，运行记录见「测试与日志」。
+- 保留五种钓鱼方案和旧账本路径。修复 Rust Clippy 遗留文档注释错误。
+
+下载 MaaPetit-fish-personal-v0.6.1-win-x64.zip，解压到新目录，直接启动 MaaPetit.exe。无需 Start-AutoCook.cmd。请先备份旧版整个 config/fishing_stats，保留 default.json 和 CN 子目录，勿覆盖已有账本。
+
+本包基于 architect9331/MaaPetit v0.2.6-beta.8，沿用 AGPL-3.0-only。个人构建重新生成完整性清单，未使用上游签名。signature_missing 属预期提示，SHA256SUMS 仅校验文件内容，不是签名。
+
+未实机验证。请在有人看管时先测自定义 1 轮、材料不足、品质保护、切窗和手停，再核对渔获统计及本地截图。

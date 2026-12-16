@@ -1,10 +1,6 @@
 //! Child launch, cancellation and reaping for the host.
 use log::info;
 use std::{path::Path, time::Duration};
-/// 运行程序并等待其退出
-
-
-
 /// 根据窗口句柄获取对应进程的可执行文件路径
 pub fn get_process_path_from_hwnd(hwnd: u64) -> Result<String, String> {
     #[cfg(windows)]

@@ -191,7 +191,7 @@ export function useFishingOverlaySync(ready: boolean) {
   // One shared switch. Native preview temporarily replaces the personal window.
   const [personal,setPersonal]=useState(()=>read('hud').personal!==false);
   const [fallback,setFallback]=useState(false);
-  const test=useRuns(s=>!!s.runs[0]?.settings.test_mode&&!s.runs[0].end);
+  const test=useRuns(s=>(!!s.runs[0]?.settings.test_mode||s.runs[0]?.settings.mode==='auto_cook')&&!s.runs[0].end);
   useEffect(()=>{
     const refresh=()=>{setPersonal(read('hud').personal!==false);setFallback(false)};
     window.addEventListener('fish-hud-style',refresh);

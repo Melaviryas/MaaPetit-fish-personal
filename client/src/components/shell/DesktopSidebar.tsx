@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import {
   BookOpen,
+  CookingPot,
   ExternalLink,
   ScrollText,
   PanelLeftClose,
@@ -34,6 +35,7 @@ interface SidebarNavItem {
 }
 
 const COMMUNITY_TOOL_ITEMS: SidebarNavItem[] = [
+  { page: 'cook', labelKey: 'personal.cook', fallback: '自动做菜', icon: CookingPot },
   { page: 'testLogs', labelKey: 'personal.testLogs', fallback: '测试与日志', icon: ScrollText },
   {
     page: 'assist',

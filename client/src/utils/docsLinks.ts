@@ -12,6 +12,7 @@ export type DocsPagePath =
   | 'manual/connection/'
   | 'manual/features/'
   | 'manual/features/fishing/'
+  | 'manual/features/cooking/'
   | 'manual/features/resident-assist/'
   | 'manual/settings/'
   | 'manual/ai-assistant/'
@@ -35,6 +36,7 @@ export function buildDocsUrl(path: DocsPagePath = '', language?: string): string
 /** Map a task identifier to its most specific tutorial page in the docs center. */
 export function getTaskDocsPath(taskName?: string | null): DocsPagePath {
   const name = (taskName || '').trim().toLowerCase();
+  if (name === 'auto_cook') return 'manual/features/cooking/';
   if (!name) return 'manual/features/';
 
   if (

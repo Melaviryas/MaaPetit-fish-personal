@@ -200,5 +200,16 @@
     "custom_action": "maapetit.pond_preview",
     "custom_action_param": {},
     "timeout": 7200000
+  },
+  "MaaPetit_AutoCook": {
+    "recognition": "DirectHit",
+    "action": "Custom",
+    "custom_action": "maapetit.auto_cook",
+    "custom_action_param": {
+      "max_rounds": 0,
+      "max_quality": "blue",
+      "auto_max_batch": true
+    },
+    "timeout": 3600000
   }
 }
