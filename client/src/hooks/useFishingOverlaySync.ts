@@ -1,4 +1,6 @@
-import { useEffect, useMemo } from 'react';
+import {hudFrame} from '@/components/HudSettings';
+import {desktopAvailable,useDeskWindow} from './useDeskWindow';
+import { useState, useEffect, useMemo } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useShallow } from 'zustand/react/shallow';
@@ -133,6 +135,10 @@ export function useFishingOverlaySync(ready: boolean) {
     let disposed = false;
     const unlisteners: Array<() => void> = [];
 
+    void listen('fishing-overlay-hide', () => {
+      if (!disposed) setFishingOverlay({enabled:false});
+    }).then(fn => { if (disposed) fn(); else unlisteners.push(fn); });
+
     void listen<{ position?: string; customX?: number; customY?: number }>(
       'fishing-overlay-position-changed',
       (event) => {
@@ -173,9 +179,13 @@ export function useFishingOverlaySync(ready: boolean) {
     };
   }, [ready, setFishingOverlay]);
 
-  // 同步最新配置与显示态到 Rust 悬浮窗控制器
+  const [fallback,setFallback]=useState(false);
+  const useDesktop=desktopAvailable()&&!fallback;
+  useDeskWindow('stats',ready&&useDesktop&&shouldShowFishingOverlay(fishingOverlay.enabled,fishingOverlay.showMode,fishingActive),
+    hudFrame,error=>error?setFallback(true):setFishingOverlay({enabled:false}));
+  // Retain the original host as a fallback on unsupported systems.
   useEffect(() => {
-    if (!isTauri() || !ready) return;
+    if (!isTauri() || !ready || useDesktop) return;
     const visible = shouldShowFishingOverlay(
       fishingOverlay.enabled,
       fishingOverlay.showMode,
@@ -199,5 +209,5 @@ export function useFishingOverlaySync(ready: boolean) {
     }).catch((err) => {
       loggers.app.warn('同步钓鱼数据悬浮窗失败:', err);
     });
-  }, [ready, fishingOverlay, fishingActive, language]);
+  }, [ready, fishingOverlay, fishingActive, language,useDesktop]);
 }

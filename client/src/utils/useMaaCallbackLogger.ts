@@ -1,3 +1,4 @@
+import { receiveAgentLine } from '@/services/fishingRun';
 /**
  * MAA 回调日志监听 hook
  * 监听 maa-callback 事件并将相关信息添加到日志面板
@@ -707,6 +708,10 @@ export function useMaaAgentLogger() {
     const handleAgentOutput = (instanceId: string, _stream: string, line: string) => {
       if (cancelled) return;
 
+      if(line.includes("MP041 ")){
+        line=line.split(/\r?\n/).filter(part=>!receiveAgentLine(instanceId,part)).join('\n');
+        if(!line.trim())return;
+      }
       const state = ensureAgentFloodState(instanceId);
       const now = Date.now();
       state.recentTimestamps = pruneAgentFloodWindow(state.recentTimestamps, now);

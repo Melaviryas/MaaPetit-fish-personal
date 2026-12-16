@@ -453,7 +453,7 @@ export const useAppStore = create<AppState>()(
     // 主题和语言
     theme: 'light',
     accentColor: 'quece',
-    language: 'system',
+    language: 'zh-CN',
     backgroundImage: undefined,
     backgroundOpacity: 50,
     confirmBeforeDelete: false,
@@ -482,6 +482,7 @@ export const useAppStore = create<AppState>()(
       if (!isTauri()) patchWebUIAppearance({ accentColor: accent });
     },
     setLanguage: (lang) => {
+      try{localStorage.setItem('fish.language.userSystem',lang==='system'?'1':'')}catch{/* portable storage unavailable */}
       setI18nLanguage(lang);
       const langKey = getInterfaceLangKey(lang);
       set((state) => ({
@@ -612,7 +613,7 @@ export const useAppStore = create<AppState>()(
     currentPage: 'main',
     setCurrentPage: (page) => set({ currentPage:
       get().projectInterface?.task?.some(t=>t.name==='fishing_summit') &&
-      !['main','assist','statistics','settings'].includes(page) ? 'main' : page }),
+      !['main','assist','statistics','settings','fishTest','fishLog','fishDebug'].includes(page) ? 'main' : page }),
 
     settingsTargetSection: null,
     setSettingsTargetSection: (section) => set({ settingsTargetSection: section }),
@@ -691,7 +692,8 @@ export const useAppStore = create<AppState>()(
       }
 
       // 默认控制器和资源名称
-      const defaultControllerNameValue = pi?.controller[0]?.name;
+      const current = get().getActiveInstance();
+      const defaultControllerNameValue = current?.controllerName ?? pi?.controller[0]?.name;
       const defaultResourceNameValue = pi?.resource[0]?.name;
 
       const newInstance: Instance = {
@@ -702,6 +704,7 @@ export const useAppStore = create<AppState>()(
             : name
               ? `${name} ${instanceNumber}`
               : `Config ${instanceNumber}`,
+        savedDevice: current?.savedDevice,
         controllerName: defaultControllerNameValue,
         resourceName: defaultResourceNameValue,
         selectedTasks: defaultTasks,
@@ -806,6 +809,16 @@ export const useAppStore = create<AppState>()(
     },
 
     setActiveInstance: (id) => {
+      const current = get().getActiveInstance();
+      if (id === get().activeInstanceId) return;
+      if (id && current && !get().instances.some(i=>i.isRunning)) {
+        // All fishing schemes use the same game window and controller.
+        const controller = get().selectedController[current.id] || current.controllerName;
+        if (controller && get().selectedController[id] !== controller) {
+          get().setSelectedController(id,controller);
+        }
+        get().updateInstance(id,{savedDevice:current.savedDevice});
+      }
       set({ activeInstanceId: id });
       if (!isTauri()) patchWebUILayout({ lastActiveInstanceId: id ?? undefined });
     },
@@ -1556,7 +1569,13 @@ export const useAppStore = create<AppState>()(
       const localLayout = isWebUI ? loadWebUILayout() : null;
       const effectiveTheme = localAppearance?.theme ?? config.settings.theme;
       const effectiveAccentColor = localAppearance?.accentColor ?? configAccentColor;
-      const effectiveLanguage = localAppearance?.language ?? config.settings.language;
+      const savedLanguage = localAppearance?.language ?? config.settings.language;
+      // The native host returns 'system' for a fresh portable installation.
+      let effectiveLanguage = savedLanguage ?? 'zh-CN';
+      if(savedLanguage==='system'){
+        try{if(!localStorage.getItem('fish.language.userSystem'))effectiveLanguage='zh-CN'}
+        catch{effectiveLanguage='zh-CN'}
+      }
       const effectiveBgImage = localAppearance
         ? localAppearance.backgroundImage
         : config.settings.backgroundImage;
@@ -2337,13 +2356,17 @@ export const useAppStore = create<AppState>()(
 
     // 钓鱼数据悬浮窗设置
     fishingOverlay: { ...defaultFishingOverlaySettings },
-    setFishingOverlay: (patch) =>
+    setFishingOverlay: (patch) => {
+      if (patch.enabled !== undefined) {
+        try { localStorage.setItem('fish.overlay.chosen.042','1'); } catch { /* session only */ }
+      }
       set((state) => ({
         fishingOverlay: normalizeFishingOverlaySettings({
           ...state.fishingOverlay,
           ...patch,
         }),
-      })),
+      }));
+    },
     resetFishingOverlayPosition: () =>
       set((state) => ({
         fishingOverlay: normalizeFishingOverlaySettings({

@@ -86,8 +86,9 @@ const resources = {
 // 获取系统语言或存储的语言偏好
 const getInitialLanguage = (): SupportedLanguage => {
   const storedPref = getStoredLanguagePreference();
+  if (storedPref==='system'&&!localStorage.getItem('fish.language.userSystem'))return 'zh-CN';
   if (storedPref) return resolveLanguagePreference(storedPref);
-  return detectSystemLanguage();
+  return 'zh-CN';
 };
 
 i18n.use(initReactI18next).init({

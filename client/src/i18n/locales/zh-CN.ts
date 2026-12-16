@@ -602,7 +602,7 @@ export default {
     hdrBrightness: 'HDR 亮度补偿',
     hdrBrightnessHint: '基于系统 SDR 参考白微调色调映射亮度（50%–150%，默认 100%）',
     fishingOverlay: '钓鱼数据悬浮窗',
-    fishingOverlayHint: '在游戏画面上叠加半透明实时钓鱼日报，自动排除在截图识别之外，不影响视觉检测与自动点击',
+    fishingOverlayHint: '在游戏画面上叠加半透明本次任务统计，自动排除在截图识别之外，不影响视觉检测与自动点击',
     fishingOverlayShowMode: '显示时机',
     fishingOverlayShowWhenFishing: '仅钓鱼挂机时显示',
     fishingOverlayShowAlways: '常驻显示（方便预览）',

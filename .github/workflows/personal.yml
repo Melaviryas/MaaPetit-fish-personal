@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: '发布 v0.4（仅限 main）'
+        description: '发布 v0.5.1（仅限 main）'
         type: boolean
         default: false
 permissions:
@@ -39,11 +39,11 @@ jobs:
           foreach ($part in @("MaaPetit.exe","interface.json","python.exe","fish_det.onnx")) {
             if (!(Get-ChildItem .build/verify -Recurse -File -Filter $part)) { throw "Missing $part" }
           }
-          Copy-Item $zip.FullName artifacts/MaaPetit-fish-personal-v0.4-win-x64.zip
+          Copy-Item $zip.FullName artifacts/MaaPetit-fish-personal-v0.5.1-win-x64.zip
       - uses: actions/upload-artifact@v6
         with:
           name: personal-windows
-          path: artifacts/MaaPetit-fish-personal-v0.4-win-x64.zip
+          path: artifacts/MaaPetit-fish-personal-v0.5.1-win-x64.zip
           if-no-files-found: error
   publish:
     if: inputs.publish && github.ref == 'refs/heads/main' && github.repository == 'Melaviryas/MaaPetit-fish-personal'
@@ -60,6 +60,6 @@ jobs:
           name: personal-windows
       - run: |
           sha256sum *.zip > SHA256SUMS
-          gh release create v0.4 --target "$GITHUB_SHA" --title "MaaPetit-fish-personal v0.4" --notes-file releases/v0.4.md *.zip SHA256SUMS
+          gh release create v0.5.1 --target "$GITHUB_SHA" --title "MaaPetit-fish-personal v0.5.1" --notes-file releases/v0.5.1.md *.zip SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}

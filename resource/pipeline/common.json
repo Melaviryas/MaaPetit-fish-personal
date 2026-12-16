@@ -271,6 +271,18 @@
     },
     "timeout": 7200000
   },
+  "MaaPetit_SummitTest": {
+    "recognition": "DirectHit",
+    "action": "Custom",
+    "custom_action": "maapetit.summit_test",
+    "custom_action_param": {}
+  },
+  "MaaPetit_PondPreview": {
+    "recognition": "DirectHit",
+    "action": "Custom",
+    "custom_action": "maapetit.pond_preview",
+    "custom_action_param": {}
+  },
   "MaaPetit_InlandLakeFishing": {
     "recognition": "DirectHit",
     "action": "Custom",

@@ -1502,3 +1502,6 @@ html.dark .mp-ing-chip-purple {
     transform: none !important;
   }
 }
+
+input::selection, textarea::selection, [contenteditable]::selection { background:#174ac3 !important; color:white !important; }
+input:not([type=checkbox]):not([type=range]):focus, textarea:focus {outline:2px solid #4786f6;outline-offset:1px}

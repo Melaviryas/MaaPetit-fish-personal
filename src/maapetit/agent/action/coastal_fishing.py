@@ -4610,6 +4610,7 @@ class CoastalFishingAction(CustomAction):
                                     if record_harvest and loop_outcome.name:
                                         harvest_counts[loop_outcome.name] += 1
                                     stop_ctrl.note_catch()
+                                    personal.caught(loop_outcome.name)
                                     recovery_used_since_catch = 0
                                     if best_fish.is_gold:
                                         gold_catches += 1

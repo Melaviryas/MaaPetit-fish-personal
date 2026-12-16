@@ -1239,6 +1239,7 @@ class BazaarBridgeFishingAction(CustomAction):
                         maybe_claim_hud_footprints(runtime,cap,*fp,adapter=adapter,now_fn=task_time.monotonic)
                 if getattr(self,"_personal_stop",None):
                     self._personal_stop.note_catch()
+                    personal.caught(loop_outcome.name)
                 if record_harvest and loop_outcome.name:
                     harvest_counts[loop_outcome.name] += 1
                 if target.is_gold:

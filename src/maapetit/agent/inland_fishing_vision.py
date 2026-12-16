@@ -267,6 +267,7 @@ def is_fish_separated_by_land_barrier(
     fish: FishShadow,
     water_mask: Frame | None,
     *,
+    crossing_only: bool = False,
     player_xy: tuple[float, float] = (float(PLAYER_TILE_CENTER_XY[0]), float(PLAYER_TILE_CENTER_XY[1])),
 ) -> bool:
     """Return True when a grass bridge or wide land peninsula separates the player from `fish`'s pond.
@@ -331,6 +332,8 @@ def is_fish_separated_by_land_barrier(
         return True
     first_t = 0.06 + (0.90 * first_w_idx / max(1, _BARRIER_RAY_SAMPLES - 1))
     land_span_px = first_t * total_dist
+    if crossing_only:
+        return False
     if land_span_px > INLAND_LAND_BARRIER_MAX_SPAN_PX:
         return True
     return False
@@ -338,7 +341,7 @@ def is_fish_separated_by_land_barrier(
 
 def is_ready_to_cast_inland(fish: FishShadow, *, water_mask: Frame | None = None) -> bool:
     """Return True when the fish is inside the asymmetric cast band (tight upper for sunken ponds, unclipped lower)."""
-    if is_fish_separated_by_land_barrier(fish, water_mask):
+    if not personal.options().get("station_mode") and is_fish_separated_by_land_barrier(fish, water_mask):
         return False
     if fish.cy >= INLAND_READY_MIN_Y and fish.dist_to_player <= personal.number("normal",INLAND_READY_MAX_DIST_PX):
         return True
@@ -465,3 +468,52 @@ def shift_skip_zones(
         if -80.0 <= nx <= 1360.0 and -40.0 <= ny <= 740.0:
             kept.append((nx, ny, exp))
     return kept
+
+
+def pond_decision(fish, water, accepted, approach):
+    """Shared display and action decision after the quality and cooldown filters."""
+    if fish.cy < INLAND_FISH_MIN_Y:
+        return "skip", "超出搜索高度"
+    if fish.dist_to_player > personal.number("candidate", INLAND_FISH_MAX_DIST_PX):
+        return "skip", "超候选距离"
+    if fish not in accepted:
+        return "skip", "目标策略或冷却"
+    summit = personal.options().get("summit")
+    if summit:
+        from maapetit.agent.navigation.summit import safe_bank
+        if personal.options().get("_diagonal"):
+            if water is None or fish.cx >= 595 or fish.cy >= 410:
+                return "skip", "非左前池"
+            h,w = water.shape[:2]
+            y,x = int(fish.cy*h/720), int(fish.cx*w/1280)
+            if not (0<=y<h and 0<=x<w and water[y,x].any()):
+                return "skip", "非水面"
+            if fish.dist_to_player <= personal.number("side",395):
+                return "ready", "左前斜抛"
+            return "skip", "超出斜抛范围"
+        if water is not None and not safe_bank(fish, water, personal.number("bank_margin",30,10,90)):
+            return "skip", "隔断或非同排"
+    if summit and fish.box[1] + fish.box[3] >= 719 and fish.peak_contrast < 55:
+        return "skip", "底边残缺"
+    if summit and (water is None or abs(fish.cx - 640) <= 20):
+        return "skip", "水域不明" if water is None else "道路中心"
+    if summit and is_fish_separated_by_land_barrier(fish, water, crossing_only=True):
+        return "skip", "跨塘或无水"
+    if is_ready_to_cast_inland(fish, water_mask=water):
+        return "ready", "可抛"
+    reason = ("岸宽" if is_fish_separated_by_land_barrier(fish, water)
+              else "高度" if fish.cy < INLAND_READY_MIN_Y else "抛距")
+    if summit and approach:
+        return "approach", "靠岸·" + reason
+    return "skip", "受限·" + reason
+
+
+def summit_targets(accepted, water, approach):
+    ready, distant = [], []
+    for fish in accepted:
+        state, _ = pond_decision(fish, water, accepted, approach)
+        if state == "ready":
+            ready.append(fish)
+        elif state == "approach":
+            distant.append(fish)
+    return ready or distant

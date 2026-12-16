@@ -77,7 +77,8 @@ import { reserveDailyWindow } from '@/services/explorationService';
 import { fishingBusy } from '@/services/fishingService';
 import { isTaskSelectedForRun, filterTasksForRun } from '@/utils/taskRunFilter';
 import { isTaskAvailable } from '@/utils/developerTasks';
-import { isFish } from '@/utils/fishPersonal';
+import { beginRun,pauseRun } from '@/services/fishingRun';
+import { isFish, params as fishParams, firstRunOverlay } from '@/utils/fishPersonal';
 import { invoke as fishInvoke } from '@tauri-apps/api/core';
 import { isTauri } from '@/utils/paths';
 import { onStateChanged } from '@/services/wsService';
@@ -416,6 +417,8 @@ export function Toolbar({
       // UID is confirmed inside the game task before consulting period state.
       const candidates = filterTasksForRun(targetTasks, { startFromTaskId, singleTaskId });
       if (candidates.length!==1 || !isFish(candidates[0].taskName)) return failStart('请选择一个钓鱼方案');
+      const testMode=options?.pondTest;
+      if(testMode && candidates[0].taskName!=='fishing_summit' && !(testMode==='route' && candidates[0].taskName==='fishing_ring'))return failStart('环岛循环只支持仅巡逻测试');
       const currentDevMode = useAppStore.getState().devMode;
       const tasksToRun = candidates.filter(
         (task) => isTaskAvailable(projectInterface?.task.find((def) => def.name === task.taskName), currentDevMode),
@@ -1366,6 +1369,13 @@ export function Toolbar({
           },
         );
 
+        if(testMode){
+          if(taskConfigs.length!==1 || taskConfigs[0].entry!=='MaaPetit_InlandLakeFishing') throw Error('无法确认测试入口，已取消');
+          const entry='MaaPetit_SummitTest';
+          const values={...fishParams(candidates[0].taskName,candidates[0].id),test_mode:testMode};
+          taskConfigs[0]={...taskConfigs[0],entry,pipeline_override:JSON.stringify([{[entry]:{custom_action_param:values}}])};
+          registerEntryTaskName(entry,candidates[0].taskName==='fishing_ring'?'环岛循环测试':'直线折返测试');
+        }
         // 准备 Agent 配置（支持单个或多个 Agent）
         const agentConfigs = normalizeAgentConfigs(projectInterface?.agent);
 
@@ -1382,6 +1392,7 @@ export function Toolbar({
           : undefined;
 
         if(isTauri()) await fishInvoke('set_fishing_pause',{paused:false});
+        beginRun(targetId,targetInstance.name,candidates[0].taskName,candidates[0].id,testMode);
         updateInstance(targetId, { isRunning: true });
         setInstanceTaskStatus(targetId, 'Running');
         setShowAddTaskPanel(false);
@@ -1415,6 +1426,9 @@ export function Toolbar({
           ),
         );
 
+        if (startedTaskIds.length && !testMode) {
+          firstRunOverlay(useAppStore.getState());
+        }
         startedTaskIds.forEach((maaTaskId, index) => {
           const runnable = runnableTasks[index];
           if (!runnable) {
@@ -1910,9 +1924,20 @@ export function Toolbar({
       if(isTauri()) void fishInvoke('set_fishing_pause',{paused:false}).catch(()=>{});
     }
   },[instance?.isRunning,paused]);
+  useEffect(()=>{
+    const onPause=(e:Event)=>{
+      if(!instance?.isRunning || instance.id!==(e as CustomEvent).detail)return;
+      sessionStorage.setItem("fish-paused",instance.id);
+      setPaused(true);
+      window.dispatchEvent(new CustomEvent('fish-pause',{detail:true}));
+    };
+    window.addEventListener('fish-navigation-pause',onPause);
+    return ()=>window.removeEventListener('fish-navigation-pause',onPause);
+  },[instance?.id,instance?.isRunning]);
   async function togglePause(){
     try{
       await fishInvoke('set_fishing_pause',{paused:!paused});
+      pauseRun(!paused);
       if(!paused && instance) sessionStorage.setItem("fish-paused",instance.id);
       else sessionStorage.removeItem("fish-paused");
       setPaused(!paused);

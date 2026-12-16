@@ -245,6 +245,14 @@ class ForegroundSession:
         self._require_context().run_task("MaaPetit_Daily_Message", {
             "MaaPetit_Daily_Message": {"focus": {"Node.Action.Starting": message}}})
 
+    def pause_for_navigation(self, reason: str) -> None:
+        """Use the desktop pause flag so Continue and Stop retain their usual meanings."""
+        from maapetit.agent.personal import event
+        self.release_inputs()
+        self._manual_pause.touch(exist_ok=True)
+        event("navigation_pause", reason)
+        self.wait()
+
     def begin_pause(self) -> float | None:
         """Start the single shared pause interval; return start time or None if already paused/stopped."""
         with self._pause_lock:

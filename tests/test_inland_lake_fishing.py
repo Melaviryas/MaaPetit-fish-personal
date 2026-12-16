@@ -868,3 +868,75 @@ class InlandLakeFishingLoopTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_summit_endpoint_moves_back_and_never_casts_or_writes_statistics():
+    import cv2
+    from maapetit.agent import personal
+    world=_VirtualTileWorld({(0,y):"path" for y in range(-8,9)},enable_camera_yaw=True,route_style="line")
+    marker=np.zeros((720,1280,3),np.uint8)
+    for y in (265,355):
+        for x in (590,690):
+            cv2.line(marker,(x-46,y),(x+46,y),(255,255,255),12)
+            cv2.line(marker,(x,y),(x,y+25),(255,255,255),12)
+    ground=np.random.default_rng(123).integers(0,110,marker.shape,dtype=np.uint8)
+    for x in (590,690):
+        cv2.line(ground,(x,20),(x,710),(255,255,255),12)
+    captures=0
+    def scene():
+        nonlocal captures
+        captures+=1
+        if captures>85:
+            raise AssertionError("endpoint test did not terminate")
+        if world.camera_yaw_deg<12:
+            return marker.copy()
+        if world.camera_yaw_deg<174:
+            return np.zeros_like(marker)
+        return np.roll(ground, int(world.wy*80),axis=0)
+    def forbidden(*a,**kw):
+        raise AssertionError("movement tests cannot fish or write harvest statistics")
+    options={"summit":True,"station_mode":True,"test_mode":"endpoint","enable_sprint":False,"failure_images":False}
+    token=personal._options.set(options)
+    try:
+        with patch.object(world,"capture",side_effect=scene),patch.object(FishingSessionTracker,"finish",side_effect=forbidden):
+            result=InlandLakeFishingLoopTests()._run_world(world,params=options,fish_detector_fn=forbidden,
+                                                          aim_side_effect=forbidden,reel_side_effect=forbidden)
+        assert result.succeeded and result.casts==0 and result.catches==0,world.logs
+        assert abs(world.camera_yaw_deg-180)<8 and world.wy>.5
+    finally:
+        personal._options.reset(token)
+
+
+def test_station_facing_sequence():
+    from maapetit.agent import personal
+    from types import SimpleNamespace
+    world=_VirtualTileWorld({(0,y):"path" for y in range(-8,9)},enable_camera_yaw=True,route_style="line")
+    frame=np.zeros((720,1280,3),np.uint8)
+    frame[:,585:596]=frame[:,685:696]=255
+    wm=np.zeros((720,1280),np.uint8)
+    wm[300:620,:515]=wm[300:620,765:]=255
+    seg=InlandSegResult(frame[:,:,0],wm,15000,250000)
+    options=dict(summit=True,station_mode=True,approach_shore=False,enable_sprint=False,
+                 max_grid_steps=1,failure_images=False,scans=1)
+    token=personal._options.set(options)
+    remaining=[350,420,920]
+    def fish(_img):
+        return [FishShadow(cx=x,cy=410,area_px=900,peak_contrast=82.,box=(x-25,390,50,40),
+               dist_to_player=abs(x-640),is_gold=False,source="ai_fish") for x in remaining]
+    def reel(*args,**kw):
+        remaining.pop(0)
+        return CastCaught(name="鲤鱼",rarity="blue")
+    try:
+        with patch.object(world,"capture",return_value=frame),patch.object(ilf,"_hold_keys_pulse") as pulse:
+            import functools
+            helper=functools.partial(run_inland_lake_fishing,inland_segmenter=SimpleNamespace(
+                backend="mock",segment=lambda *args,**kw:seg))
+            with patch.dict(globals(),run_inland_lake_fishing=helper):
+                result=InlandLakeFishingLoopTests()._run_world(world,params=options,fish_detector_fn=fish,
+                    aim_side_effect=lambda *args,**kw:AimResult("hit_cast",frame,drop_xy=(remaining[0],410)),
+                    reel_side_effect=reel)
+            assert result.catches==3,world.logs
+            assert [call.args[1] for call in pulse.call_args_list]==[("forward","left"),("forward","right"),("forward",)]
+            assert world.camera_yaw_deg==0
+    finally:
+        personal._options.reset(token)

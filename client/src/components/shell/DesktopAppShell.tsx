@@ -169,6 +169,9 @@ export function DesktopAppShell({
             {aggregatorView}
           </Suspense>
         );
+      case 'fishTest': return <FishTestPage/>;
+      case 'fishLog': return <FishingLogPage key="log" stream="log"/>;
+      case 'fishDebug': return <FishingLogPage key="debug" stream="debug"/>;
       case 'statistics':
         return <Suspense fallback={null}>{statisticsView}</Suspense>;
       case 'settings':
@@ -407,3 +410,6 @@ export function DesktopAppShell({
     </div>
   );
 }
+
+import {FishingLogPage} from '../FishingLogs';
+import {FishTestPage} from '../FishTestPage';

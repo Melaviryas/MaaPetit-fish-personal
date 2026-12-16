@@ -1,4 +1,6 @@
 """Per-run settings. Context isolation keeps the resident helper and old tasks independent."""
+import json
+from uuid import uuid4
 from contextvars import ContextVar
 from functools import wraps
 from math import isfinite
@@ -15,6 +17,9 @@ def personal_run[F: Callable[..., Any]](fn: F) -> F:
         settings = parse_custom_param(argv.custom_action_param)
         token = _options.set(settings if settings.get("fish_personal") else {})
         try:
+            if enabled():
+                settings["_session"] = uuid4().hex
+                event("start", "已载入钓鱼参数")
             return fn(self, context, argv)
         finally:
             _options.reset(token)
@@ -52,3 +57,52 @@ def progress(runtime, catches):
     if interval and now-opts.get("_personal_last",start)>=interval:
         runtime.log(f"钓鱼进度：已运行 {int((now-start)/60)} 分钟，成功钓获 {catches} 条。")
         opts["_personal_last"] = now
+
+def event(kind, text, **data):
+    opts = options()
+    if not opts.get("_session") or (kind == "debug" and not opts.get("fish_debug", True)):
+        return
+    payload = dict(session=opts["_session"], kind=kind, text=text, **data)
+    try:
+        print("MP041 " + json.dumps(payload, ensure_ascii=True), flush=True)
+    except (OSError, ValueError):
+        pass
+
+
+def caught(name):
+    event("catch", name or "")
+
+
+def trace(text, *, periodic=False):
+    from maapetit.agent.task_control import task_time
+    if not enabled():
+        return
+    opts = options()
+    now = task_time.monotonic()
+    if periodic and not opts.get("trace_frames"):
+        if now - opts.get("_last_trace", -100) < 1:
+            return
+        opts["_last_trace"] = now
+    event("debug", text)
+
+
+def capture_failure(frames, reason):
+    from maapetit.agent.diagnostics import save_image, ROOT
+    opts = options()
+    if not opts.get("failure_images", True) or not opts.get("_session"):
+        return
+    try:
+        for index, (frame, plan) in enumerate(frames[-4:]):
+            if frame is None:
+                continue
+            if opts.get("annotate_images",True):
+                from maapetit.agent.pond_preview import annotate_failure
+                try:
+                    frame = annotate_failure(frame,opts)
+                except Exception as exc:
+                    trace(f"标注失败，保留遮挡原图：{type(exc).__name__}")
+            filename = f"{opts['_session']}-{index}.jpg"
+            save_image(ROOT / "debug" / "fish-personal" / filename, frame, full_frame=True)
+            event("image", reason, file=filename)
+    except (OSError, ValueError) as exc:
+        trace(f"截图保存失败：{type(exc).__name__}")

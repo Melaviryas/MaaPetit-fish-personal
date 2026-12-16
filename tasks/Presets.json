@@ -59,6 +59,18 @@
           "enabled": true
         }
       ]
+    },
+    {
+      "name": "RingFishing",
+      "label": "$preset.RingFishing.label",
+      "description": "$preset.RingFishing.description",
+      "icon": "Fish",
+      "task": [
+        {
+          "name": "fishing_ring",
+          "enabled": true
+        }
+      ]
     }
   ]
 }

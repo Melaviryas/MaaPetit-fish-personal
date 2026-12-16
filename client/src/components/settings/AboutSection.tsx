@@ -50,7 +50,7 @@ export function AboutSection() {
   const projectName =
     resolveI18nText(projectInterface?.label, translations) || projectInterface?.name || 'MXU';
   const officialRepositoryUrl = 'https://github.com/architect9331/MaaPetit';
-  const repositoryUrl = projectInterface?.github || officialRepositoryUrl;
+  const repositoryUrl = officialRepositoryUrl;
   //   const version = projectInterface?.version || '0.1.0';
 
   // 解析内容（支持文件路径、URL、国际化）
@@ -139,7 +139,7 @@ export function AboutSection() {
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h3 className="text-xl font-bold text-text-primary leading-6">{projectName}</h3>
+                <h3 className="text-xl font-bold text-text-primary leading-6">MaaPetit-fish-personal</h3>
                 {version && (
                   <span className="mp-pill mp-pill-accent font-mono">
                     {version.startsWith('v') ? version : `v${version}`}

@@ -27,3 +27,77 @@ test('v2 round trip does not leak common settings',async()=>{
  expect(res.payload.personal?.candidate).toBe(640);
  expect(res.payload.personal).not.toHaveProperty('amount');
 });
+
+test('shared sunrise and sunset are whole hours and take precedence over old scheme values',async()=>{
+ const {sunHours,validSun}=await import('../src/utils/fishPersonal');
+ expect(validSun(5,23)).toBe(true);
+ expect(validSun(5,10)).toBe(false);
+ expect(validSun(4,16)).toBe(false);
+ expect(validSun(6.5,23)).toBe(false);
+ expect(sunHours({sunrise:'06:40',sunset:'23:00'})).toEqual({sunrise:'06:00',sunset:'23:00'});
+ save('common',{sunrise:'05:00',sunset:'23:00'});
+ save('legacy',{sunrise:'07:00',sunset:'16:00'});
+ expect(params(mode,'legacy')).toMatchObject({sunrise:'05:00',sunset:'23:00',station_mode:true});
+ expect(params('fishing_inland_lake','other')).toMatchObject({sunrise:'05:00',sunset:'23:00'});
+ expect(specific(mode,{sunrise:'15:00'})).not.toHaveProperty('sunrise');
+});
+
+test('run history, paused time, catch events and direct sales',async()=>{
+ vi.stubGlobal('window',{setTimeout,clearTimeout});
+ const api=await import('../src/services/fishingRun');
+ const now=vi.spyOn(Date,'now').mockReturnValue(10000);
+ api.beginRun('a','直线折返',mode,'a');
+ const send=(kind:string,text:string)=>api.receiveAgentLine('a','MP041 '+JSON.stringify({session:'a'.repeat(32),kind,text}));
+ send('start','开始');
+ send('debug','双线');
+ send('catch','草鱼');
+ send('catch','');
+ now.mockReturnValue(13000);
+ api.pauseRun(true);
+ now.mockReturnValue(17000);
+ api.pauseRun(false);
+ now.mockReturnValue(20000);
+ api.endRun('a');
+ const run=api.useRuns.getState().runs[0];
+ expect(run.count).toBe(2);
+ expect(run.priced).toBe(1);
+ expect(run.revenue).toBeGreaterThan(0);
+ expect(api.duration(run)).toBe('00:00:06');
+ expect(run.debug.some(l=>l.includes('双线'))).toBe(true);
+ api.beginRun('b','鱼塘','fishing_inland_lake','b');
+ send('catch','草鱼');
+ expect(api.useRuns.getState().runs.map(r=>r.count)).toEqual([0,2]);
+ now.mockRestore();
+});
+
+test('first start shows stats once and respects hiding on later runs',async()=>{
+ const {firstRunOverlay}=await import('../src/utils/fishPersonal');
+ const app={fishingOverlay:{enabled:false},setFishingOverlay:vi.fn()};
+ firstRunOverlay(app);
+ firstRunOverlay(app);
+ expect(app.setFishingOverlay).toHaveBeenCalledExactlyOnceWith({enabled:true,showMode:'always'});
+});
+test('preview is a distinct terminal pipeline without fishing actions',()=>{
+ const pipe=JSON.parse(readFileSync('../resource/pipeline/common.json','utf8'));
+ expect(pipe.MaaPetit_PondPreview.custom_action).toBe('maapetit.pond_preview');
+ expect(pipe.MaaPetit_PondPreview.next).toBeUndefined();
+ expect(pipe.MaaPetit_InlandLakeFishing.custom_action).toBe('maapetit.inland_lake_fishing');
+});
+
+test('station options, calibration defaults and independent ring mode',()=>{
+ expect(params(mode,'new')).toMatchObject({station_mode:true,direction_combo:'WA/WD',station_wait:1,warn_px:400,slow_px:330,turn_px:180,frames:3,ring:false});
+ for(const direction_combo of ['WA/WD','WSA/WSD','SA/SD','SWA/SWD']){
+   save('ring',{direction_combo});
+   expect(params('fishing_ring','ring')).toMatchObject({direction_combo,ring:true,summit:true,station_mode:true});
+ }
+ expect(params('fishing_inland_lake','old')).toMatchObject({station_mode:false,ring:false,summit:false});
+});
+
+test('shared navigation retry preserves the count when disabled and bounds invalid input',()=>{
+ save('common',{});
+ expect(params(mode,'a')).toMatchObject({retry_navigation:true,restart_limit:1});
+ save('common',{retry_navigation:false,restart_limit:4});
+ expect(params('fishing_ring','b')).toMatchObject({retry_navigation:false,restart_limit:4});
+ save('common',{restart_limit:99});
+ expect(params(mode,'b').restart_limit).toBe(1);
+});

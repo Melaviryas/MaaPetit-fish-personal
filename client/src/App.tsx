@@ -1,3 +1,4 @@
+import { useRuns,restoreRuns,appendRunLog,endRun } from '@/services/fishingRun';
 import { useAccountStateStore } from '@/stores/accountStateStore';
 import { useFishingOverlaySync } from '@/hooks/useFishingOverlaySync';
 import {
@@ -163,6 +164,23 @@ function App() {
   useEffect(() => monitorIdleRelease(), []);
   const [loadingState, setLoadingState] = useState<LoadingState>('loading');
   useFishingOverlaySync(loadingState === 'success');
+  useEffect(()=>{if(loadingState==='success')restoreRuns()},[loadingState]);
+  useEffect(()=>{
+    const unbind=useAppStore.subscribe((state,prior)=>{
+      const run=useRuns.getState().runs[0];
+      if(!run)return;
+      const id=run.instance;
+      if(state.instanceLogs[id]!==prior.instanceLogs[id]){
+        const entries=state.instanceLogs[id];
+        const entry=entries?.[entries.length-1];
+        if(entry)appendRunLog(id,entry.message);
+      }
+      if(!run.end && state.instances!==prior.instances &&
+         prior.instances.some(i=>i.id===id && i.isRunning) &&
+         !state.instances.some(i=>i.id===id && i.isRunning))endRun(id);
+    });
+    return unbind;
+  },[]);
   useEffect(() => {
     if (loadingState !== 'success' || !isTauri()) return;
     const runLogMaintenance = async () => {
@@ -1406,6 +1424,14 @@ function App() {
 
     const handleKeyDown = (e: KeyboardEvent) => {
       const isCtrlOrMeta = e.ctrlKey || e.metaKey;
+      if(isCtrlOrMeta && e.shiftKey && e.key.toLowerCase()==='h' && isTauri()){
+        e.preventDefault();
+        if(!e.repeat && !isGlobalHotkeyActive('Ctrl+Shift+H')){
+          const store=useAppStore.getState();
+          store.setFishingOverlay({enabled:!store.fishingOverlay.enabled,showMode:'always'});
+        }
+        return;
+      }
 
       // F5 - 刷新（生产环境下，开发模式关闭时屏蔽）
       if (e.key === 'F5' && import.meta.env.PROD && !devMode) {
@@ -1551,7 +1577,12 @@ function App() {
     let lastStartTime = 0;
     let lastDialogueToggleTime = 0;
 
-    const triggerAction = (action: 'start' | 'stop' | 'toggleDialogue') => {
+    const triggerAction = (action: 'start' | 'stop' | 'toggleDialogue' | 'toggleOverlay') => {
+      if(action==='toggleOverlay'){
+        const store=useAppStore.getState();
+        store.setFishingOverlay({enabled:!store.fishingOverlay.enabled,showMode:'always'});
+        return;
+      }
       const capture = document.documentElement.dataset.maapetitKeyCapture;
       if (capture === 'active' || Number(capture) > Date.now()) return;
       const now = Date.now();
@@ -1600,7 +1631,7 @@ function App() {
     };
 
     return bindGlobalHotkeys(
-      { start: startKey, stop: stopKey, toggleDialogue: toggleDialogueKey },
+      { start: startKey, stop: stopKey, toggleDialogue: toggleDialogueKey, toggleOverlay:'Ctrl+Shift+H' },
       triggerAction,
       setGlobalHotkeyError,
     );

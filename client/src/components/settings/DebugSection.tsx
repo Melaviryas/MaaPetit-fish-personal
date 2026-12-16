@@ -34,6 +34,7 @@ const DEBUG_OVERLAY_POSITIONS: readonly DebugOverlayPosition[] = [
   'bottom-right',
 ];
 
+
 export function DebugSection() {
   const { t } = useTranslation();
   const {
@@ -275,6 +276,7 @@ export function DebugSection() {
   return (
     <section id="section-debug" className="space-y-4">
       <h2 className="text-base font-bold text-text-primary">{t('debug.title')}</h2>
+
 
       {/* 版本、系统与路径信息 */}
       <div className="mp-card">

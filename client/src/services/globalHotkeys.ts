@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type { GlobalHotkeyError } from '@/stores/types';
 import { loggers } from '@/utils/logger';
 
-type Action = 'start' | 'stop' | 'toggleDialogue';
+type Action = 'start' | 'stop' | 'toggleDialogue' | 'toggleOverlay';
 const mouseKeys = new Map([
   ['MouseMiddle', 0x04],
   ['MouseX1', 0x05],
@@ -18,7 +18,7 @@ export function isGlobalHotkeyActive(combo: string) {
 }
 
 export function bindGlobalHotkeys(
-  keys: Record<Action, string>,
+  keys: Record<Exclude<Action,'toggleOverlay'>, string> & {toggleOverlay?:string},
   trigger: (action: Action) => void,
   setError: (error: GlobalHotkeyError | null) => void,
 ) {
@@ -36,10 +36,10 @@ export function bindGlobalHotkeys(
 
     const seen = new Set<string>();
     const mouseBindings: { action: Action; vk: number }[] = [];
-    for (const action of ['start', 'stop', 'toggleDialogue'] as const) {
+    for (const action of ['start', 'stop', 'toggleDialogue','toggleOverlay'] as const) {
       if (disposed) return;
       const combo = keys[action];
-      if (seen.has(combo)) continue;
+      if (!combo || seen.has(combo)) continue;
       seen.add(combo);
       const vk = mouseKeys.get(combo);
       if (vk) {
@@ -70,7 +70,7 @@ export function bindGlobalHotkeys(
         });
         if (!disposed) await invoke('set_mouse_hotkeys', { bindings: mouseBindings });
       } catch (err) {
-        report(keys[mouseBindings[0].action], err);
+        report(keys[mouseBindings[0].action] ?? "", err);
       }
     }
     if (!disposed) {

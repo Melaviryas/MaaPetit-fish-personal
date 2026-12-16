@@ -2,7 +2,7 @@ export type Value = number | string | boolean;
 export type Values = Record<string,Value>;
 export const modes:Record<string,string> = {
   fishing_spot:'定点自动钓鱼', fishing_coastal:'海岸巡逻', fishing_inland_lake:'鱼塘巡逻',
-  fishing_bazaar_bridge:'星空街市绕桥', fishing_summit:'登峰巡逻'
+  fishing_bazaar_bridge:'星空街市绕桥', fishing_summit:'直线折返', fishing_ring:'环岛循环（实验）'
 };
 export const isFish = (name:string) => Object.prototype.hasOwnProperty.call(modes,name);
 export type Field = [string,string,Value, (number|Record<string,string>)?, number?, number?];
@@ -10,28 +10,36 @@ export const limits:[string,string,number,string,boolean][] = [
  ['amount','计划钓获条数',100,'无限',true],['minutes','最长执行时间（分钟）',60,'无限',true],
  ['idle','长时间无鱼获停止（分钟）',10,'关闭',false],['notice','间隔通知（分钟）',30,'关闭',true]
 ];
-export const common:Values = {target_quality:'all',cast_strategy:'center_recheck',speed:'smart',auto_aim:true,verify:true,
+export const common:Values = {retry_navigation:true,restart_limit:1,sunrise:"07:00",sunset:"16:00",target_quality:'all',cast_strategy:'center_recheck',speed:'smart',auto_aim:true,verify:true,
   auto_eat:true,record_harvest:true,auto_radiant_screenshot:false,auto_claim_footprints:false};
 for(const [key,,v,,off] of limits){common[key]=v;common[key+'Off']=off}
 export function fields(mode:string,advanced:boolean):Field[]{
- const spot=mode==='fishing_spot',sea=mode==='fishing_coastal',summit=mode==='fishing_summit',pond=summit||mode==='fishing_inland_lake';
+ const spot=mode==='fishing_spot',sea=mode==='fishing_coastal',ring=mode==='fishing_ring',summit=ring||mode==='fishing_summit',pond=summit||mode==='fishing_inland_lake';
  const result:Field[]=[];
  if(advanced){
    result.push(['bite_timeout','等待咬钩超时（秒）',pond?20:18,8,40],['reel_timeout','收竿超时（秒）',45,15,60]);
-   if(pond)result.push(['candidate','最大鱼影候选距离（px）',560,50,1200],['normal','常规抛竿距离（px）',355,50,900],
+   if(pond)result.push(['confidence','普通鱼影置信度（%）',30,10,90],['candidate','最大鱼影候选距离（px）',560,50,1200],['normal','常规抛竿距离（px）',355,50,900],
     ['side','侧方抛竿距离（px）',395,50,900],['lower','下方抛竿距离（px）',520,50,900],
     ['max_shore','最大靠岸位移（px）',220,10,400],['max_offset','最大偏离白线距离（px）',290,50,450]);
-   if(summit)result.push(['gap','最大断线直行（秒）',3,.2,12,.1],['frames','双线与终点确认帧数',3,2,10],
-    ['stall','无位移判定（秒）',1.5,.3,6,.1],['retries','卡住纠偏次数',2,0,5]);
+   if(summit)result.push(['bank_margin','距横向小路最小间隔（px）',30,10,90],['center_px','居中容差（px）',32,15,55],['heading','方向容差（°）',8,3,18],
+    ['warn_px','终点预判距离（px）',400,130,440],['slow_px','切换步行距离（px）',330,90,385],['turn_px','掉头距离（px）',180,35,220],['lock_frames','转身后确认帧数',4,2,8],['turn_retry','转身纠偏次数',2,0,3],
+    ['gap','最大断线直行（秒）',3,.2,12,.1],['frames','双线与终点确认帧数',3,2,10],
+    ['stall','无位移判定（秒）',1.5,.3,6,.1],['retries','卡住纠偏次数',2,0,5],
+    ['settle','回中稳定时间（秒）',.4,.1,2,.1],['scans','每侧无鱼复查次数',3,1,6]);
  }else if(spot)result.push(['cast_hold','固定蓄力时长（秒）',.35,.08,1.5,.01],['skip_empty','无鱼影时等待，不盲抛',false],['takeover','接管手动抛竿',true]);
  else if(sea)result.push(['auto_recover','寻岸失败或无鱼获超时自动复位',false],['recoveries','连续复位次数',1,1,10],
   ['pier_bypass_mode','绕码头方案','contour_2d',{contour_2d:'2D 轮廓绕行','3dof':'三自由度绕行'}],
   ['allow_start_map_return','启动时允许通过地图返回海岸',false],['coast_offset_px','海岸偏移（px）',45,-40,260]);
  else if(pond){
    if(!summit)result.push(['route_end_mode','白线终点动作','turnaround',{turnaround:'掉头往返',stop:'到达终点停止'}]);
-   result.push(['sunrise','日出时间','07:00'],['sunset','日落时间','16:00'],['approach_shore','主动靠岸',true]);
+   if(summit)result.push(
+     ['direction_combo','左右转向短按','WA/WD',{'WA/WD':'WA / WD','WSA/WSD':'WSA / WSD','SA/SD':'SA / SD','SWA/SWD':'SWA / SWD'}],
+     ['station_wait','到站停留（秒）',1,.3,4,.1],['tap_ms','转向与归正短按（毫秒）',65,30,160,5]);
+   if(summit&&!ring)result.push(['route_end_mode','终点动作','turnaround',{turnaround:'掉头往返',stop:'到达终点停止'}]);
+   if(!ring)result.push(['approach_shore','主动靠岸',!summit]);
    if(!summit)result.push(['align_camera','自动调整镜头',true]);
  }else result.push(['avoid_competition','避免与其他玩家抢鱼',true]);
+ if(ring) return result.filter(([k])=>!['warn_px','slow_px','turn_px','turn_retry','max_offset','max_shore'].includes(k)).map((f):Field=>f[0]==='frames'?[f[0],'单线与转角确认帧数',3,2,10]:f);
  return result;
 }
 export function clean(fields:Field[],raw:Values={}):Values{
@@ -45,6 +53,22 @@ export function clean(fields:Field[],raw:Values={}):Values{
  return out;
 }
 export const specific=(mode:string,raw?:Values)=>clean([...fields(mode,false),...fields(mode,true)],raw);
+export function hourLabel(hour:number) {
+  return String(hour).padStart(2,'0')+':00';
+}
+
+export function validSun(rise:number, set:number) {
+  return Number.isInteger(rise) && Number.isInteger(set) &&
+    rise >= 5 && set <= 23 && set-rise >= 6 && set-rise <= 18;
+}
+
+export function sunHours(raw:Values) {
+  const rise=Number(String(raw.sunrise).split(':')[0]);
+  const set=Number(String(raw.sunset).split(':')[0]);
+  return validSun(rise,set) ? {sunrise:hourLabel(rise),sunset:hourLabel(set)} :
+    {sunrise:'07:00',sunset:'16:00'};
+}
+
 const prefix='fish-personal.4:';
 export function read(id:string):Values{
  try{return JSON.parse(localStorage.getItem(prefix+id)||'{}')||{}}catch{return {}}
@@ -54,17 +78,32 @@ export function shared():Values{
  const raw=read('common');
  const result={...common};
  for(const k of Object.keys(common))if(typeof raw[k]===typeof common[k])result[k]=raw[k];
- return result;
+ const count=Number(result.restart_limit);
+ result.restart_limit=Number.isInteger(count)&&count>=1&&count<=5?count:1;
+ return {...result,...sunHours(result)};
 }
 export function params(mode:string,id:string){
  const g=shared(),s=specific(mode,read(id)),spot=mode==='fishing_spot';
  const cap=g.amountOff?0:g.amount,time=g.minutesOff?0:g.minutes;
  const fixed=spot&&(!g.auto_aim||g.cast_strategy==='fixed');
- return {...s,fish_personal:true,summit:mode==='fishing_summit',
+ const debug=read('diagnostics');
+ return {...s,...sunHours(g),retry_navigation:g.retry_navigation,restart_limit:g.restart_limit,fish_debug:debug.debug!==false,trace_frames:!!debug.frames,
+   failure_images:debug.images!==false,annotate_images:debug.annotate!==false,fish_personal:true,summit:['fishing_summit','fishing_ring'].includes(mode),ring:mode==='fishing_ring',station_mode:['fishing_summit','fishing_ring'].includes(mode),
    custom_stop:Boolean(cap||time),custom_target_catches:cap,custom_max_duration_minutes:time,max_catches:cap,
    no_catch_stop_minutes:g.idleOff?0:g.idle,notice_minutes:g.noticeOff?0:g.notice,
    auto_eat:g.auto_eat,record_harvest:g.record_harvest,auto_radiant_screenshot:g.auto_radiant_screenshot,
    auto_claim_footprints:g.auto_claim_footprints,auto_aim:!fixed,verify:g.verify,
    target_quality:g.target_quality,cast_strategy:g.cast_strategy==='fixed'?'center_recheck':g.cast_strategy,
    enable_sprint:g.speed!=='walk',always_sprint:g.speed==='fast'};
+}
+
+export function firstRunOverlay(app:{
+ fishingOverlay:{enabled:boolean};
+ setFishingOverlay:(patch:{enabled:boolean;showMode:'always'})=>void;
+}){
+ try{
+  if(localStorage.getItem('fish.overlay.chosen.042'))return;
+  if(!app.fishingOverlay.enabled)app.setFishingOverlay({enabled:true,showMode:'always'});
+  localStorage.setItem('fish.overlay.chosen.042','1');
+ }catch{/* keep task execution independent of preference storage */}
 }

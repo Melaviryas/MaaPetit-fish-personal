@@ -39,12 +39,18 @@ export function stopFishing() {
  * One fishing session at the current spot. It takes the window like a daily run,
  * so the assist features pause and resume by themselves afterwards.
  */
-export function startFishing(): Promise<void> {
+let previewOwner = '';
+export function stopPreview(key:string) {
+  if (previewOwner === key && key) stopFishing();
+}
+export function startFishing(previewKey = ''): Promise<void> {
   if (pending) return pending;
   const abort = new AbortController();
   cancellation = abort;
-  useFishingStore.setState({ status: 'starting' });
-  pending = run(abort.signal).finally(() => {
+  if (!previewKey) useFishingStore.setState({ status: 'starting' });
+  previewOwner = previewKey;
+  pending = run(abort.signal, Boolean(previewKey)).finally(() => {
+    previewOwner = '';
     pending = null;
     cancellation = null;
     useFishingStore.setState({ status: 'idle' });
@@ -52,7 +58,7 @@ export function startFishing(): Promise<void> {
   return pending;
 }
 
-async function run(signal: AbortSignal) {
+async function run(signal: AbortSignal, preview: boolean) {
   let release: (() => void) | undefined;
   let created = false;
   let submitted = false;
@@ -105,18 +111,20 @@ async function run(signal: AbortSignal) {
     const envs = buildPiEnvVars({ projectInterface: pi, controllerName: controller.name, resourceName: resource.name,
       language: state.language, maaVersion: state.maaVersion,
       translations: state.interfaceTranslations[getInterfaceLangKey(state.language)] });
-    state.registerEntryTaskName('MaaPetit_Fishing', '当前位置钓鱼');
+    const entry = preview ? 'MaaPetit_PondPreview' : 'MaaPetit_Fishing';
+    const label = preview ? '实时检测预览' : '当前位置钓鱼';
+    state.registerEntryTaskName(entry, label);
     submitted = true;
-    const ids = await maaService.startTasks(INSTANCE_ID, [{ entry: 'MaaPetit_Fishing', task_name: 'current_fishing', selected_task_id: INSTANCE_ID,
-      pipeline_override: generateTaskPipelineOverride(task, definition, controller.name, resource.name, state.globalOptionValues) }],
+    const ids = await maaService.startTasks(INSTANCE_ID, [{ entry, task_name: preview ? 'pond_preview' : 'current_fishing', selected_task_id: INSTANCE_ID,
+      pipeline_override: preview ? '[]' : generateTaskPipelineOverride(task, definition, controller.name, resource.name, state.globalOptionValues) }],
     normalizeAgentConfigs(pi.agent), state.basePath, state.tcpCompatMode, envs, { name: controller.name, type: controller.type });
-    ids.forEach((value) => state.registerTaskIdName(value, '当前位置钓鱼'));
+    ids.forEach((value) => state.registerTaskIdName(value, label));
     if (ids.length !== 1) throw new Error('钓鱼任务提交失败。');
-    useFishingStore.setState({ status: 'fishing' });
+    if (!preview) useFishingStore.setState({ status: 'fishing' });
     const outcome = await waitForTaskResult(ids[0], { signal });
     check();
-    if (outcome !== 'succeeded') throw new Error('钓鱼未完成，请查看日志。');
-    toast.success('钓鱼完成');
+    if (outcome !== 'succeeded') throw new Error(preview ? '预览未完成，请检查游戏截图和连接。' : '钓鱼未完成，请查看日志。');
+    if (!preview) toast.success('钓鱼完成');
   } catch (error) {
     if (!signal.aborted) toast.error(String(error instanceof Error ? error.message : error));
   } finally {
@@ -127,6 +135,6 @@ async function run(signal: AbortSignal) {
       toast.error(String(error instanceof Error ? error.message : error));
     }
     release?.();
-    if (submitted) await focusWindow().catch(() => {});
+    if (submitted && !preview) await focusWindow().catch(() => {});
   }
 }

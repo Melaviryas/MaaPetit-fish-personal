@@ -735,6 +735,7 @@ class FishingAction(CustomAction):
                     if isinstance(settled, CastCaught):
                         catches += 1
                         stop_ctrl.note_catch()
+                        personal.caught(settled.name)
                         if record_harvest and settled.name:
                             harvest_counts[settled.name] += 1
                         if settled.is_new:

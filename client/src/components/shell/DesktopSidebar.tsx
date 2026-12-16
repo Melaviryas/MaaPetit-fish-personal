@@ -30,6 +30,9 @@ const COMMUNITY_TOOL_ITEMS: SidebarNavItem[] = [
     desktopOnly: true,
   },
   { page: 'statistics', labelKey: 'statistics.title', fallback: '统计', iconSrc: GAME_ICONS.cards },
+  {page:'fishTest',labelKey:'fish.testNav',fallback:'测试模式',iconSrc:GAME_ICONS.starsea,desktopOnly:true},
+  {page:'fishLog',labelKey:'fish.logNav',fallback:'运行日志',iconSrc:GAME_ICONS.ticket},
+  {page:'fishDebug',labelKey:'fish.debugNav',fallback:'调试日志',iconSrc:GAME_ICONS.shell},
 ];
 
 export function DesktopSidebar() {

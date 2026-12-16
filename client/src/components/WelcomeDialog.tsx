@@ -103,7 +103,7 @@ function useWelcomeContent() {
   return {
     ...content,
     hasWelcome: Boolean(welcome),
-    title,
+    title: title + "-fish-personal",
   };
 }
 
