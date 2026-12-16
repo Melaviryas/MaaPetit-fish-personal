@@ -170,7 +170,9 @@ function App() {
       const run=useRuns.getState().runs[0];
       if(!run)return;
       const id=run.instance;
-      if(state.instanceLogs[id]!==prior.instanceLogs[id]){
+      // New runs use tagged Runtime.log messages; unscoped late callbacks
+      // must not become the first line of the next run of the same card.
+      if(!run.settings.run_id&&state.instanceLogs[id]!==prior.instanceLogs[id]){
         const entries=state.instanceLogs[id];
         const entry=entries?.[entries.length-1];
         if(entry)appendRunLog(id,entry.message);

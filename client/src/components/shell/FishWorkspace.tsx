@@ -21,7 +21,7 @@ const help:Record<string,string>={
  fishing_bazaar_bridge:'在星空街市的桥角附近启动。按 H 形路线依次巡逻，开启避让后会跳过其他玩家正在垂钓的区域。',
  fishing_ring:'实验方案。站在入口单白线上，面向区域中心启动。只在行进路线铺白线，中心铺向右的直角，禁行支路不铺。A 先左后右，B 只看左前方，最多尝试两次，右转后 C 先左后右。请全程看护。',
  fishing_summit_right:'参见直线折返新版设置。',
- fishing_summit:'用耕种土路和「绿茵场」印花铺连续纵线；在每排鱼塘的中点印一道与纵线相交的横线（＋），在两端铺两条独立横线（＝），不可穿过纵线。楼梯不必印花。\n\n方案设置选择单白线或双白线，以及仅右侧或两侧。双线右侧去程、返程各跟行进方向的右线；单线返程仍跟原线。两侧模式到站依次查两岸。首次请步行测试，在一端面向路线，先运行「仅巡逻」再试钓鱼。'
+ fishing_summit:'沿耕种土路上的「绿茵场」纵线步行，起步前手动对齐。新建默认单白线、两侧、定点无、终点无、距离检测。仅右侧按行进方向判断；单线原路返回，确认返程朝向后再钓另一岸。\n\n定点无：沿途遇到合适鱼影再停车；＋：在鱼塘中心铺与纵线相交的横线，停稳后找鱼。终点无：复核自然尽头；＝：两端各铺两条与纵线分离的横线。两项可独立选择。楼梯不铺标记，短时断线不当作终点。\n\n距离检测按水面和角色距离筛选；方框检测（测试）额外限制画面高度 21%–73%。先在测试模式运行「仅巡逻」，确认路线与回程后再正式钓鱼。'
 };
 function Section({label,scope,action,children}:{label:string;scope:string;action?:React.ReactNode;children:React.ReactNode}){
  const key='fish.collapse.053:'+scope+':'+label;
@@ -52,13 +52,13 @@ function MarkGuide({double}:{double:boolean}){
  ] as const;
  return <div className="divide-y divide-border">{groups.map(([label,items])=><section className="py-3 space-y-2" key={label}><b>{label}</b>{items.map(([kind,title])=><div className="flex items-center gap-3" key={kind}><RouteGlyph kind={kind} double={double}/><span>{title}</span></div>)}</section>)}</div>;
 }
-function RouteDiagram({double}:{double:boolean}){
- return <div className="space-y-2"><p>俯视铺路图：两端用独立双横线，每排池塘中心印一道横线。</p>
+function RouteDiagram({double,plus,equals}:{double:boolean;plus:boolean;equals:boolean}){
+ return <div className="space-y-2"><p>俯视铺路图：{plus?'每排池塘中心印一道交叉横线。':'定点无，沿途见鱼再停车。'}{equals?'两端各用独立双横线。':'终点无，使用白线自然尽头。'}</p>
  <svg viewBox="0 0 360 560" className="h-[57vh] max-w-full" role="img" aria-label="直线折返施工示意图">
  <rect width="360" height="560" fill="#638037"/><rect x="145" width="70" height="560" fill="#886232"/>
  {[95,222,350].map(y=><g key={y} fill="#448b82" stroke="#304f45" strokeWidth="3"><rect x="12" y={y} width="119" height="108"/><rect x="229" y={y} width="119" height="108"/></g>)}
  <g fill="none" stroke="#fffceb" strokeWidth="5">{(double?[164,196]:[180]).map(x=><path d={`M ${x} 75 V480`} key={x}/>)}
- {[26,50,149,276,404,509,533].map(y=><path d={`M 146 ${y} H214`} key={y}/>)}</g></svg>
+ {[...(equals?[26,50,509,533]:[]),...(plus?[149,276,404]:[])].map(y=><path d={`M 146 ${y} H214`} key={y}/>)}</g></svg>
  <p>起步时面向纵线。楼梯不印横线，确保下梯后能重新找到连续纵线。</p></div>;
 }
 const btn='mp-btn mp-btn-sm shrink-0 disabled:opacity-40';
@@ -195,12 +195,18 @@ export function FishWorkspace(){
  }
  function renderField([k,label,v,opts,max,step]:Field){
  const val=(page?s:g)[k];
- return <div key={k} className={row}><span className="flex-1">{label}</span>
+ return <div key={k} className={row}><span className="flex-1">{label}
+ {k==='approach_shore'&&<small className="block text-text-muted leading-5 mt-1">开启后，角色会为够不到的鱼离线靠岸，钓完再尝试回线。关闭后跳过够不到的鱼。鱼塘巡逻默认开，直线折返默认关。</small>}
+ {k==='detection'&&<small className="block text-text-muted leading-5 mt-1">按水面和角色距离筛选。方框额外限制画面高度 21%–73%，不改变抛竿距离。</small>}
+ {k==='station_sign'&&<small className="block text-text-muted mt-1">无：沿途见鱼再停。＋：在交点停稳后找鱼。</small>}
+ {k==='end_sign'&&<small className="block text-text-muted mt-1">无：确认白线自然尽头。＝：只认两道独立横线。</small>}
+ </span>
  {typeof v==='boolean'?toggle(k,!!val,label):typeof v==='number'?<>
  <Numeric value={Number(val)} min={Number(opts)} max={max!} step={step} onChange={n=>set(k,n)}/>
  <span className="text-xs text-text-muted">默认值 {v}</span><button title="恢复默认值" disabled={val===v} className="text-accent disabled:text-text-muted disabled:opacity-40" onClick={()=>set(k,v)}><RotateCcw size={14}/></button></>:
  typeof opts==='object'?<select className={input} value={String(val==='fixed'&&!spot?'center_recheck':val)} onChange={e=>set(k,e.target.value)}>{Object.entries(opts).map(([x,t])=><option key={x} value={x}>{t}</option>)}</select>:
- <input className={input} type="time" value={String(val)} onChange={e=>e.target.value&&set(k,e.target.value)}/>}</div>;
+ <input className={input} type="time" value={String(val)} onChange={e=>e.target.value&&set(k,e.target.value)}/>}
+ {page!==0&&typeof v!=="number"&&<button aria-label={'恢复'+label+'默认值'} title="恢复默认值" disabled={val===v} className="text-accent disabled:text-text-muted disabled:opacity-40" onClick={()=>set(k,v)}><RotateCcw size={14}/></button>}</div>;
  }
  const newOptions=(blankId?:string)=><div className="grid gap-2">{Object.entries(modes).filter(([k])=>k!=='fishing_summit_right').map(([m,n])=><button key={m} className={btn} onClick={()=>add(m,n,{},blankId)}>{n}</button>)}</div>;
  return <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-bg-canvas text-text-primary text-[13px]">
@@ -241,7 +247,7 @@ export function FishWorkspace(){
  {summit&&<><span className="h-5 border-l border-border"/><button className={btn} onClick={()=>open('示意图')}><MapIcon size={14}/>示意图</button></>}
  {(summit||mode==='fishing_ring'||mode==='fishing_inland_lake')&&<><span className="h-5 border-l border-border"/><button className={btn} aria-pressed={preview===id}
   onClick={()=>setPreview(preview===id?'':id)}><AppWindow size={14}/>{preview===id?'关闭预览':'检测预览'}</button></>}</div>
- <p className="text-text-secondary py-2">{summit?(s.line_count==='double'?'双白线':'单白线')+' · '+(s.fish_side==='both'?'两侧':'仅右侧')+' · ＋ 定点 / ＝ 终点':descriptions[mode]}</p>
+ <p className="text-text-secondary py-2">{summit?(s.line_count==='double'?'双白线':'单白线')+' · '+(s.fish_side==='both'?'两侧':'仅右侧')+(s.station_sign==='plus'?' · ＋ 定点':' · 沿途找鱼')+(s.end_sign==='equals'?' · ＝ 终点':' · 自然尽头')+(s.detection==='box'?' · 方框检测（测试）':' · 距离检测'):descriptions[mode]}</p>
  <div className="flex gap-5">{['通用设置','方案设置','高级参数'].map((t,i)=><button key={t} className={'py-2 border-b-2 '+(i===page?'text-accent border-accent font-semibold':'border-transparent text-text-secondary')} onClick={()=>setPage(i)}>{t}</button>)}</div></div>
  <div key={id+page} style={{paddingLeft:'var(--pond-inset,1.25rem)'}} className="overflow-y-auto flex-1 min-h-0 p-5 pt-3">
  <fieldset disabled={!!running} className="min-w-0">
@@ -269,17 +275,17 @@ export function FishWorkspace(){
    <p className="text-xs mt-1 text-text-muted">请与气象钟当前生效的时间保持一致。游戏内修改于次日 06:00 后生效。</p>
  </Section>}
  {page===2&&summit&&<p className="text-xs text-text-muted pt-4">按 1280 × 720 画面计算。步行距离至少比掉头距离大 15 px，预判距离不小于步行距离。预览显示实际生效值。</p>}
- {page>0&&<div className="flex gap-2 pt-5 flex-wrap"><button className={btn} onClick={()=>reset(false)}>恢复当前页默认值</button><button className={btn} onClick={()=>open('恢复当前方案默认值')}>恢复当前方案默认值</button></div>}
+ {page>0&&<div className="flex gap-2 pt-5 flex-wrap"><button className={btn} onClick={()=>{if(confirm('仅恢复「'+inst.name+'」当前页的默认值？其他方案与通用设置不变。'))reset(false)}}>恢复当前页默认值</button><button className={btn} onClick={()=>open('恢复当前方案默认值')}>恢复当前方案默认值</button></div>}
  </fieldset></div></>}</section></div>
  <FishingLogs open={logsOpen} toggle={toggleLogs}/>
  {modal&&<div className="fixed inset-0 bg-black/40 z-[200] flex items-center justify-center" onClick={()=>open('')}>
  <div role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()} className="rounded-2xl p-5 bg-bg-panel shadow-xl max-h-[90vh] overflow-auto min-w-72 max-w-[90vw] space-y-4">
  <div className="flex items-center justify-between"><b>{modal}</b><button onClick={()=>open('')}><X size={16}/></button></div>
- {modal==='悬浮窗设置'?<HudSettings/>:modal==='示意图'?<RouteDiagram double={s.line_count==='double'}/>:modal==='标记'?<MarkGuide double={s.line_count==='double'}/>:
+ {modal==='悬浮窗设置'?<HudSettings/>:modal==='示意图'?<RouteDiagram double={s.line_count==='double'} plus={s.station_sign==='plus'} equals={s.end_sign==='equals'}/>:modal==='标记'?<MarkGuide double={s.line_count==='double'}/>:
  modal==='使用说明'?<p className="whitespace-pre-wrap max-w-md leading-7">{help[mode]}</p>:
  modal==='新建方案'?<><button className={btn+' w-full'} onClick={()=>add('','空白方案')}>空白方案</button>{newOptions()}</>:
  modal==='导入'||modal==='导出'?<div className="flex gap-2">{modal==='导入'&&<button className={btn} onClick={importDefaults}>导入默认方案</button>}{[true,false].map(f=><button key={String(f)} className={btn} onClick={()=>modal==='导入'?void load(f):output(f)}>{f?'TXT 文件':'剪贴板'}</button>)}</div>:
- <>{modal==='重命名'?<input autoFocus className={input} value={title} onChange={e=>setTitle(e.target.value)}/>:<p>确认{modal}「{inst.name}」？</p>}
+ <>{modal==='重命名'?<input autoFocus className={input} value={title} onChange={e=>setTitle(e.target.value)}/>:<p>{modal==='恢复当前方案默认值'?'仅恢复「'+inst.name+'」的方案设置和高级参数？其他方案与通用设置不变。':'确认'+modal+'「'+inst.name+'」？'}</p>}
  <button className={btn+' mp-btn-primary'} disabled={modal==='重命名'&&!title.trim()} onClick={()=>{if(modal==='重命名')store().renameInstance(inst.id,title.trim());else if(modal==='删除方案')store().removeInstance(inst.id);else reset(true);open('')}}>确认</button></>}
  </div></div>}
  </div>;

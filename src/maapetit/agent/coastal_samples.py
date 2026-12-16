@@ -607,7 +607,8 @@ class CoastalSampleCollector:
         throttle_key, max_per_run, cooldown_s = _throttle_policy(event, meta)
         if self._event_counts.get(throttle_key, 0) >= max_per_run:
             return False
-        if cooldown_s > 0.0 and now - self._last_event_at.get(throttle_key, 0.0) < cooldown_s:
+        last = self._last_event_at.get(throttle_key)
+        if last is not None and cooldown_s > 0.0 and now - last < cooldown_s:
             return False
 
         bucket, mean_v, warm_diff = _scene_lighting_metrics(frame)

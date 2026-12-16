@@ -8,6 +8,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { isTelemetryBlockedByBuild } from '@/services/telemetryService';
 import { defaultAddTaskPanelHeight, defaultWindowSize } from '@/types/config';
 import { isTauri, isWindowsOS } from '@/utils/paths';
+import {read as readFish, save as saveFish} from '@/utils/fishPersonal';
 import { SwitchButton } from '@/components/FormControls';
 import { DesktopOnlyWrapper } from '@/components/ui/DesktopOnlyWrapper';
 import { HelpTip } from '@/components/ui/HelpTip';
@@ -93,6 +94,7 @@ export function GeneralSection() {
   const telemetryBlocked = isTelemetryBlockedByBuild(projectInterface);
 
   // 开机自启动状态（直接从 Tauri 插件查询，不走 store）
+  const [autoHud, setAutoHud] = useState(()=>readFish('hud').autoStart===true);
   const [autoStartEnabled, setAutoStartEnabled] = useState(false);
   const [autoStartLoading, setAutoStartLoading] = useState(false);
   const isWindowsRef = useRef(false);
@@ -490,6 +492,15 @@ export function GeneralSection() {
             </div>
           </div>
 
+          <div className="mp-set-row">
+            <div className="mp-set-row-left">
+              <div className="mp-set-row-label">启动任务时自动打开悬浮窗</div>
+              <small className="text-text-muted">默认关闭。只在正式钓鱼开始时生效，不影响手动开关。</small>
+            </div>
+            <div className="mp-set-row-right">
+              <SwitchButton value={autoHud} onChange={v=>{saveFish('hud',{...readFish('hud'),autoStart:v});setAutoHud(v)}}/>
+            </div>
+          </div>
           {fishingOverlay.enabled && (
             <div className="px-4 py-4 border-t border-border bg-bg-canvas space-y-4">
               {/* 1. 显示时机 */}

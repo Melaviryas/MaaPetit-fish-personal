@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Iterable, Sequence
 from maa.define import OCRResult, RecognitionDetail, Rect
 
 from maapetit.agent.diagnostics import FailureEvidence
+from maapetit.agent import personal
 from maapetit.agent.time_budget import timed as _budget_timed
 from maapetit.agent.img_types import Frame
 from maapetit.agent.game_keys import DEFAULTS, GameKeys, parse_key
@@ -184,6 +185,7 @@ class Runtime:
 
     def log(self, text: str, *, detail: bool = False, after_stop: bool = False) -> None:
         stopped = self.stopped
+        personal.remember_message(text,stopped)
         display = None if detail or (stopped and not after_stop) else text
         saved = write_message(text, display)
         if stopped:
@@ -216,6 +218,7 @@ class Runtime:
         else:
             viewport, valid_frame = parse_game_frame(frame, self.display_profile)
         normalized = viewport.normalize(valid_frame)
+        personal.remember_game_frame(normalized)
         generation = session.generation if session is not None else None
         if session is not None:
             session.evidence.remember_frame(normalized, generation)

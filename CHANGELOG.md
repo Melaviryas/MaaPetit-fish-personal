@@ -2,6 +2,15 @@
 
 本个人版由 [Melaviryas](https://github.com/Melaviryas) 基于 [MaaPetit v0.2.6-beta.4](https://github.com/architect9331/MaaPetit/tree/v0.2.6-beta.4) 的代码维护，v0.5.2 在保留个人版基础的同时选择性同步上游 [v0.2.6-beta.5](https://github.com/architect9331/MaaPetit/releases/tag/v0.2.6-beta.5) 与 [v0.2.6-beta.6](https://github.com/architect9331/MaaPetit/releases/tag/v0.2.6-beta.6) 的钓鱼改动。原版客户端、图像识别、钓鱼和导航工作归功于 **architect9331 和 MaaPetit 的贡献者**，本分支沿用 AGPL-3.0-only 许可。上游发布内容见 [MaaPetit 更新日志](https://github.com/architect9331/MaaPetit/blob/main/CHANGELOG.md)；以下只记录个人版实际交付的变更。
 
+## v0.5.4（Windows 测试版）
+
+- 直线折返支持定点和终点独立选择「无」；新建默认单白线、两侧、距离检测，可选测试方框。仅右侧随确认后的返程方向换岸，保留原抛距和靠岸默认值。
+- 完善单线近处定点复核和上下梯后的白线回正；中间短平台不当作自然终点。
+- 日志默认并排，测试页可查看和导出同一轮日志、打开日志文件夹；正常结束或停止保留最终游戏画面，故障保留四张标注对比图。
+- 测试与正式方案及渔获统计隔离；悬浮窗的任务启动自动打开设为默认关闭。
+
+- 双白线和环岛未做专项更新。白线自然尽头、连续下梯和实际返程岸别仍需 Windows 游戏内验证。
+
 ## v0.5.3（Windows 测试版）
 
 - 新版直线折返支持单／双白线、仅右侧／两侧；「＋」停车查鱼，「＝」确认后掉头。全新安装用新版默认值，不沿用旧站位。

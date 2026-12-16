@@ -1,5 +1,9 @@
 """Per-run settings. Context isolation keeps the resident helper and old tasks independent."""
 import json
+from collections import deque
+from dataclasses import dataclass, field
+from datetime import datetime
+import re
 from uuid import uuid4
 from contextvars import ContextVar
 from functools import wraps
@@ -11,18 +15,89 @@ from maapetit.agent.client_config import parse_custom_param
 _options: ContextVar[dict[str,Any]] = ContextVar("personal_fishing", default={})
 
 
+@dataclass
+class RunEvidence:
+    # Keep only successful, normalized game captures from this action. The
+    # finalizer must not ask for a new screencap once focus/stop has changed.
+    frames: deque[tuple[Any,str]] = field(default_factory=lambda: deque(maxlen=4))
+    stopped: bool = False
+    protective_stop: bool = False
+    reason: str = ""
+    last_message: str = ""
+
+
+_evidence: ContextVar[RunEvidence | None] = ContextVar("personal_run_evidence", default=None)
+
+
+def remember_game_frame(frame) -> None:
+    record = _evidence.get()
+    if record is not None and options().get("failure_images",True) and frame is not None and frame.size:
+        record.frames.append((frame, datetime.now().strftime("%H:%M:%S.%f")[:-3]))
+
+
+def remember_message(text: str, stopped: bool) -> None:
+    record = _evidence.get()
+    if record is not None:
+        event('message',text)
+        record.stopped |= stopped
+        record.last_message = text
+        if re.search(r"失败|丢失|未识别|异常|缺少|无法|超时|保护停|无位移", text):
+            record.reason = text
+
+
 def personal_run[F: Callable[..., Any]](fn: F) -> F:
     @wraps(fn)
     def scoped(self, context, argv):
-        settings = parse_custom_param(argv.custom_action_param)
+        settings = dict(parse_custom_param(argv.custom_action_param))
         token = _options.set(settings if settings.get("fish_personal") else {})
+        record = RunEvidence() if enabled() else None
+        guard = _evidence.set(record)
+        completed = False
         try:
-            if enabled():
-                settings["_session"] = uuid4().hex
+            if record is not None:
+                key = settings.get("run_id")
+                settings["_session"] = key if isinstance(key,str) and re.fullmatch(r"[a-f0-9]{32}",key) else uuid4().hex
                 event("start", "已载入钓鱼参数")
-            return fn(self, context, argv)
+            result = fn(self, context, argv)
+            completed = bool(result)
+            return result
+        except Exception as exc:
+            if record is not None:
+                from maapetit.agent.task_control import TaskStopped
+                if isinstance(exc,TaskStopped):
+                    if str(exc).startswith("任务已停止："):
+                        record.protective_stop = True
+                        record.reason = str(exc)
+                    else:
+                        record.stopped = True
+                if not record.reason:
+                    record.reason = f"操作异常：{type(exc).__name__}"
+            raise
         finally:
-            _options.reset(token)
+            try:
+                if record is not None:
+                    # A screenshot validation failure stops the tasker. Some
+                    # fishing loops catch NavigationError and return normally,
+                    # so the outer wrapper may not see the original TaskStopped.
+                    from maapetit.agent.task_control import active_session
+                    session = active_session()
+                    frame_failure = session.frame_failure if session is not None else None
+                    if frame_failure:
+                        record.protective_stop = True
+                        record.reason = frame_failure
+                    if record.protective_stop:
+                        record.stopped = False
+                        completed = False
+                    else:
+                        record.stopped |= bool(getattr(getattr(context,"tasker",None),"stopping",False))
+                    _finish_evidence(record,completed)
+            except Exception as exc:
+                # Never replace TaskStopped or turn a successful task into an
+                # error because the local diagnostic directory was unavailable.
+                event("finish",f"截图不可用：{type(exc).__name__}",images=[],missing=True)
+            finally:
+                _evidence.reset(guard)
+                _options.reset(token)
     return cast(F,scoped)
 
 
@@ -87,31 +162,52 @@ def trace(text, *, periodic=False):
 
 
 def capture_failure(frames, reason):
+    """Record the cause; flush one consistent set when the action has ended."""
+    record = _evidence.get()
+    if record is not None:
+        record.reason = str(reason)
+        trace("诊断节点："+record.reason)
+
+
+def _finish_evidence(record: RunEvidence, completed: bool):
     from maapetit.agent.diagnostics import save_image, ROOT
+    import cv2
     opts = options()
-    if not opts.get("failure_images", True) or not opts.get("_session"):
-        return
-    try:
-        for index, sample in enumerate(frames[-4:]):
-            frame, plan = sample[:2]
-            phase = sample[2] if len(sample)>2 else ""
-            if frame is None:
-                continue
-            if opts.get("annotate_images",True):
-                from maapetit.agent.pond_preview import annotate_failure
-                try:
-                    frame = annotate_failure(frame,opts)
-                    if phase:
-                        import cv2
-                        from datetime import datetime
-                        label = ("BEFORE","FIRST FAILURE","RECHECK","RESULT")[index]
-                        cv2.rectangle(frame,(12,frame.shape[0]-48),(660,frame.shape[0]-12),(25,25,25),-1)
-                        cv2.putText(frame,f"{index+1}/4 {label} {datetime.now():%H:%M:%S}",
-                            (22,frame.shape[0]-23),cv2.FONT_HERSHEY_SIMPLEX,.66,(255,255,255),2)
-                except Exception as exc:
-                    trace(f"标注失败，保留遮挡原图：{type(exc).__name__}")
-            filename = f"{opts['_session']}-{index}.jpg"
-            save_image(ROOT / "debug" / "fish-personal" / filename, frame, full_frame=True)
-            event("image", (phase+"：" if phase else "")+reason, file=filename)
-    except (OSError, ValueError) as exc:
-        trace(f"截图保存失败：{type(exc).__name__}")
+    failed = not (completed or record.stopped)
+    reason = ("手动停止" if record.stopped else
+              (record.reason or record.last_message or "保护停止，未返回详细原因") if failed
+              else record.last_message or "正常完成")
+    enabled_images = bool(opts.get("failure_images",True))
+    # Do not duplicate a missing "before" frame to fill a four-slot display.
+    shots = list(record.frames)[-4 if failed else -1:]
+    files = []
+    final = ""
+    for i, (raw, captured_at) in enumerate(shots,start=4-len(shots)):
+        label = ("BEFORE","CHECK 1","CHECK 2","FINAL")[i]
+        image = raw.copy()
+        if opts.get("annotate_images",True):
+            try:
+                from maapetit.agent.pond_preview import annotate_run_frame
+                image = annotate_run_frame(raw,opts)
+            except Exception as exc:
+                event("debug",f"视觉标注不可用，保留轮次与时间：{type(exc).__name__}")
+            cv2.rectangle(image,(10,652),(775,698),(20,20,20),-1)
+            status = "STOP" if record.stopped else "FAIL" if failed else "DONE"
+            text = f"{i+1}/4 {label}" if failed else label
+            cv2.putText(image,f"{text}   {status}   {captured_at}   {opts['_session'][:10]}",
+                        (22,682),cv2.FONT_HERSHEY_SIMPLEX,.69,(255,255,255),2,cv2.LINE_AA)
+        name = f"{opts['_session']}-{i}.jpg"
+        try:
+            save_image(ROOT / "debug" / "fish-personal" / name, image, full_frame=True)
+        except (ValueError,OSError,cv2.error) as exc:
+            event("debug",f"第 {i+1} 张保存失败：{type(exc).__name__}")
+            continue
+        files.append(name)
+        if i==3:
+            final=name
+        event("image", ("最终游戏帧" if i==3 else f"停止前第 {3-i} 帧")+" · "+captured_at,file=name)
+    expected = (4 if failed else 1) if enabled_images else 0
+    note = ("截图已关闭" if not enabled_images else "未取得本轮最终游戏画面" if not final
+            else f"留图 {len(files)}/{expected} 张"+("，缺少可用前帧" if len(files)<expected else ""))
+    event("finish",reason+"；"+note,images=files,final=final,missing=len(files)<expected,
+          outcome="stopped" if record.stopped else "failed" if failed else "completed")

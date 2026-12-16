@@ -15,9 +15,9 @@ from maapetit.agent.game_view import parse_game_frame
 from maapetit.agent.inland_ai import get_inland_segmenter
 from maapetit.agent.inland_ai_v6 import get_inland_segmenter as get_preview_segmenter_v6
 from maapetit.agent.inland_fishing_vision import (
-    detect_inland_fish_shadows, filter_castable_inland_fishes, pond_decision,
+    detect_inland_fish_shadows, filter_castable_inland_fishes, pond_decision, route_rejection,
 )
-from maapetit.agent.navigation.marked_route import in_fish_band, marked_view, route_mask
+from maapetit.agent.navigation.marked_route import requested_sign, marked_view, route_mask
 from maapetit.agent.navigation.line_contour import plan_white_line_contour_2d
 from maapetit.agent.navigation.summit import lane_heading, summit_plan, bank_geometry
 
@@ -50,12 +50,6 @@ def observation(frame, plan, water, seen, accepted, approach, phase, marker=None
     fish: list[dict[str,Any]] = []
     for f in seen[:24]:
         status, reason = pond_decision(f, water, accepted, approach)
-        if opts.get("marked_route") and not in_fish_band(f.cy):
-            status,reason = "skip","在固定鱼影搜索框外"
-        elif opts.get("marked_route") and water is None:
-            status,reason = "skip","无有效水面"
-        elif opts.get("marked_route") and f.dist_to_player > personal.number("candidate",560):
-            status,reason = "skip","超过鱼影候选距离"
         fish.append(dict(box=list(map(int, f.box)), x=round(f.cx), y=round(f.cy),
                          distance=round(f.dist_to_player), score=round(f.peak_contrast),
                          state=status, reason=reason, gold=bool(f.is_gold)))
@@ -72,6 +66,11 @@ def observation(frame, plan, water, seen, accepted, approach, phase, marker=None
     banks = [bank_geometry(water,side) for side in (-1,1)]
     target = next((f for state in ("ready","approach") for a in accepted for f in fish
                    if f['state']==state and f['x']==round(a.cx) and f['y']==round(a.cy)),None)
+    if opts.get("marked_route"):
+        for item in fish:
+            prefix = ("识别后拒绝 · " if item["state"]=="skip" else
+                      "本帧选中 · " if item is target else "合格未选中 · ")
+            item["reason"] = prefix+item["reason"]
     stand = None
     aim = None
     if target:
@@ -80,7 +79,7 @@ def observation(frame, plan, water, seen, accepted, approach, phase, marker=None
         shift = min(params["shore"],params["offset"],max(0,geo[2]-78)) if geo and target["state"]=="approach" else 0
         stand = [round(640+side*shift),450]
         aim = [target["x"],target["y"]]
-    return dict(phase=phase,fishBand=[151,526] if opts.get("marked_route") else None,
+    return dict(phase=phase,fishBand=[151,526] if opts.get("marked_route") and opts.get("detection")=="box" else None,
                 sign=opts.get("_route_sign"),signY=opts.get("_route_sign_y"),banks=banks,params=params,stand=stand,aim=aim,
                 distance=personal.options().get("_end_px"), image=base64.b64encode(jpeg).decode("ascii"), fish=fish, edges=edges,
                 road=[[round(x),round(y)] for x,y in pts], offset=round(plan.dist_to_line_px) if pts else None,
@@ -116,11 +115,11 @@ def patrol_frame(*args):
 
 
 def inspect_frame(frame, options):
-    allowed = ("marked_route","line_count","fish_side","station_mode","ring","candidate", "normal", "side", "lower", "summit", "target_quality", "approach_shore",
+    allowed = ("detection","station_sign","end_sign","marked_route","line_count","fish_side","station_mode","ring","candidate", "normal", "side", "lower", "summit", "target_quality", "approach_shore",
                "warn_px","turn_px","slow_px","max_shore","max_offset","bank_margin","confidence")
     token = personal._options.set({k:options[k] for k in allowed if k in options})
     try:
-        net = get_preview_segmenter_v6() if options.get("marked_route") else get_inland_segmenter()
+        net = get_preview_segmenter_v6() if options.get("marked_route") or not options.get("summit") else get_inland_segmenter()
         seg = net.segment(frame) if net is not None else None
         water = seg.water_mask if seg is not None and seg.water_px >= 2000 else None
         details = {}
@@ -130,6 +129,8 @@ def inspect_frame(frame, options):
         elif options.get("marked_route"):
             center,plan,sign = marked_view(route_mask(frame,seg.white_line_mask if seg is not None else None),
                 2 if options.get("line_count")=="double" else 1,options.get("fish_side")!="both")
+            sign = requested_sign(sign,options.get("station_sign")=="plus",options.get("end_sign")=="equals")
+            personal.options()["_route_axis"] = center.seed_xy[0] if center.found else 640
             personal.options()["_route_sign"] = sign.kind if sign else ""
             personal.options()["_route_sign_y"] = sign.y if sign else None
             details["marker"] = sign
@@ -142,9 +143,9 @@ def inspect_frame(frame, options):
         seen = detect_inland_fish_shadows(frame, conf_fish=geometry()["confidence"]/100,water_mask=water, use_inland_seg=water is None)
         accepted = filter_castable_inland_fishes(seen,target_quality=options.get("target_quality","all"))
         if options.get("marked_route"):
-            accepted = [f for f in accepted if in_fish_band(f.cy) and water is not None and
-                        (options.get("fish_side")=="both" or f.cx>center.seed_xy[0]+20)]
-        return observation(frame,plan,water,seen,accepted,options.get("approach_shore",True),
+            accepted = [f for f in accepted if center.found and not route_rejection(
+                f,water,center.seed_xy[0],int(options.get("fish_side")=="right"))]
+        return observation(frame,plan,water,seen,accepted,options.get("approach_shore",not options.get("marked_route")),
                            "只读调参",details.get("marker"))
     finally:
         personal._options.reset(token)
@@ -235,10 +236,63 @@ def annotate_failure(frame, options):
     if v.get("fishBand"):
         top,bottom = v["fishBand"]
         cv2.rectangle(image,(2,top),(image.shape[1]-2,min(image.shape[0]-1,bottom)),(55,200,255),3)
-        if v["signY"] is not None:
-            y = round(v["signY"])
-            cv2.line(image,(450,y),(830,y),(90,245,105),3)
-            label(f"Mark: {v['sign']}",875,y)
+    if v["signY"] is not None:
+        y = round(v["signY"])
+        cv2.line(image,(450,y),(830,y),(90,245,105),3)
+        label(f"Mark: {v['sign']}",875,y)
     label(f"Road {v['offset']}px  yaw {v['heading']}deg   T={v['end']} distance={v['distance']}px   bank={g['shore']}  limit={g['offset']}",18,28)
     label(f"Search / cast {v['ranges']}   confidence={g['confidence']}%   clearance={g['margin']}px",18,54)
     return image
+
+
+def _scene_fish(frame, mode):
+    from maapetit.agent.coastal_vision import CoastalAdaptiveTracker, detect_fish_shadows
+    from maapetit.agent.bazaar_fishing_vision import (
+        detect_bazaar_canal_fish, segment_bazaar_canal, is_bazaar_canal_water,
+    )
+    if mode in ("fishing_bazaar_bridge","fishing_spot"):
+        canal = segment_bazaar_canal(frame)
+        if mode=="fishing_bazaar_bridge" or is_bazaar_canal_water(frame,water_mask=canal):
+            return "街市河道", detect_bazaar_canal_fish(frame,water_mask=canal)
+    return "海岸" if mode=="fishing_coastal" else "定点", detect_fish_shadows(frame,tracker=CoastalAdaptiveTracker())
+
+
+def annotate_run_frame(frame, opts):
+    mode = opts.get("mode")
+    if mode not in ("fishing_spot","fishing_coastal","fishing_bazaar_bridge"):
+        return annotate_failure(frame,opts)
+    image = frame[:,:,:3].copy()
+    _, fishes = _scene_fish(frame,mode)
+    for fish in fishes:
+        x,y,w,h = map(int,fish.box)
+        cv2.rectangle(image,(x,y),(x+w,y+h),(50,222,200),3)
+        cv2.putText(image,f"{fish.dist_to_player:.0f}px",(x,max(22,y-5)),
+                    cv2.FONT_HERSHEY_SIMPLEX,.6,(50,222,200),2,cv2.LINE_AA)
+    cv2.putText(image,f"{mode}   fish: {len(fishes)}",(20,35),
+                cv2.FONT_HERSHEY_SIMPLEX,.7,(255,255,255),2,cv2.LINE_AA)
+    return image
+
+
+def inspect_scheme(runtime, options) -> bool:
+    """A bounded read-only test. No input adapter, counters or statistics."""
+    mode = options.get("mode")
+    runtime.log("开始只读测试：检查 3 帧，不移动、不抛竿、不写入渔获。")
+    for index in range(3):
+        if runtime.stopped:
+            return False
+        frame = runtime.capture()
+        if frame is None:
+            runtime.log("测试失败：本轮未取得有效游戏画面。")
+            return False
+        if mode in ("fishing_spot","fishing_coastal","fishing_bazaar_bridge"):
+            scene,fish = _scene_fish(frame,mode)
+            info = f"{scene} · 识别鱼影 {len(fish)} 个"
+        else:
+            view = inspect_frame(frame,options)
+            info = (f"白线偏移 {view['offset']}px" if view["road"] else "未识别白线")
+            info += " · "+("；".join(f"{f['distance']}px {f['reason']}" for f in view["fish"]) or "未发现鱼影")
+        personal.trace(f"只读测试 {index+1}/3 · "+info)
+        if index<2:
+            runtime.sleep(.18)
+    runtime.log("只读测试完成，识别结果见本轮调试日志。")
+    return True

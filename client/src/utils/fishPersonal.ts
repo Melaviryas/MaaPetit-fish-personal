@@ -38,16 +38,17 @@ export function fields(mode:string,advanced:boolean):Field[]{
  else if(pond){
    if(marked)result.push(
     ['line_count','白线数量',right?'double':'single',{single:'单白线',double:'双白线'}],
-    ['fish_side','钓鱼侧','right',{right:'仅右侧',both:'两侧'}],
-    ['station_sign','定点标记','plus',{plus:'＋'}],
-    ['end_sign','终点标记','equals',{equals:'＝'}]);
+    ['fish_side','钓鱼侧',right?'right':'both',{both:'两侧',right:'仅右侧'}],
+    ['station_sign','定点标记','none',{none:'无',plus:'＋'}],
+    ['end_sign','终点标记','none',{none:'无',equals:'＝'}],
+    ['detection','检测方案','distance',{distance:'距离检测',box:'方框检测（测试）'}]);
    if(!summit)result.push(['route_end_mode','白线终点动作','turnaround',{turnaround:'掉头往返',stop:'到达终点停止'}]);
    if(ring)result.push(
      ['direction_combo','左右转向短按','WA/WD',{'WA/WD':'WA / WD','WSA/WSD':'WSA / WSD','SA/SD':'SA / SD','SWA/SWD':'SWA / SWD'}],
      ['station_wait','到站停留（秒）',1,.3,4,.1],['tap_ms','转向与归正短按（毫秒）',65,30,160,5]);
    if(marked)result.push(['station_wait','到站稳定时间（秒）',1,.3,4,.1]);
    if(summit&&!ring)result.push(['route_end_mode','终点动作','turnaround',{turnaround:'掉头往返',stop:'到达终点停止'}]);
-   if(!ring)result.push(['approach_shore','主动靠岸',!summit||right]);
+   if(!ring)result.push(['approach_shore','主动靠岸',!summit]);
    if(!summit)result.push(['align_camera','自动调整镜头',true]);
  }else result.push(['avoid_competition','避免与其他玩家抢鱼',true]);
 
@@ -108,7 +109,7 @@ export function params(mode:string,id:string){
  const fixed=spot&&(!g.auto_aim||g.cast_strategy==='fixed');
  const debug=read('diagnostics');
  return {...s,...sunHours(g),retry_navigation:g.retry_navigation,restart_limit:g.restart_limit,fish_debug:debug.debug!==false,trace_frames:!!debug.frames,
-   failure_images:debug.images!==false,annotate_images:debug.annotate!==false,fish_personal:true,marked_route:foldRoute(mode),summit:['fishing_summit','fishing_summit_right','fishing_ring'].includes(mode),right_lane:mode==='fishing_summit_right',ring:mode==='fishing_ring',station_mode:['fishing_summit','fishing_ring'].includes(mode),
+   failure_images:debug.images!==false,annotate_images:debug.annotate!==false,fish_personal:true,marked_route:foldRoute(mode),summit:['fishing_summit','fishing_summit_right','fishing_ring'].includes(mode),right_lane:mode==='fishing_summit_right',ring:mode==='fishing_ring',station_mode:mode==='fishing_ring'||(foldRoute(mode)&&s.station_sign==='plus'),
    custom_stop:Boolean(cap||time),custom_target_catches:cap,custom_max_duration_minutes:time,max_catches:cap,
    no_catch_stop_minutes:g.idleOff?0:g.idle,notice_minutes:g.noticeOff?0:g.notice,
    auto_eat:g.auto_eat,record_harvest:g.record_harvest,auto_radiant_screenshot:g.auto_radiant_screenshot,
@@ -119,11 +120,27 @@ export function params(mode:string,id:string){
 
 export function firstRunOverlay(app:{
  fishingOverlay:{enabled:boolean};
- setFishingOverlay:(patch:{enabled:boolean;showMode:'always'})=>void;
+ setFishingOverlay:(patch:{enabled:boolean})=>void;
 }){
- try{
-  if(localStorage.getItem('fish.overlay.chosen.042'))return;
-  if(!app.fishingOverlay.enabled)app.setFishingOverlay({enabled:true,showMode:'always'});
-  localStorage.setItem('fish.overlay.chosen.042','1');
- }catch{/* keep task execution independent of preference storage */}
+ // This opt-in never closes an already visible window or changes showMode.
+ if(read('hud').autoStart===true&&!app.fishingOverlay.enabled)app.setFishingOverlay({enabled:true});
+}
+
+export function supportsTest(mode:string,test:string){
+ if(!isFish(mode))return false;
+ if(test==='inspect')return true;
+ if(mode==='fishing_ring')return test==='route';
+ return foldRoute(mode)&&['route','roundtrip','endpoint'].includes(test);
+}
+
+// Bind one immutable settings snapshot to both the pipeline and its diagnostic
+// record. The ID exists before any callbacks from an older run can arrive.
+export function prepareFishRun(mode:string,id:string,test?:string):Values {
+ const run_id=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+ const base={...params(mode,id),mode,run_id};
+ if(!test)return base;
+ if(!supportsTest(mode,test))throw Error('当前方案不支持该测试');
+ return {...base,test_mode:test,record_harvest:false,auto_radiant_screenshot:false,auto_claim_footprints:false,
+  auto_eat:false,max_catches:0,custom_stop:true,custom_target_catches:0,custom_max_duration_minutes:15,
+  no_catch_stop_minutes:0,route_end_mode:'turnaround',approach_shore:false};
 }

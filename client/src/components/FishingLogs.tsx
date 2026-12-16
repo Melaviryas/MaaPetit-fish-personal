@@ -10,7 +10,7 @@ import {basicLine,clearStream, imagePath, settings, useRuns, type Run, type Stre
 
 const preferences=[
   ['log','记录运行日志'],['detail','记录详细信息'],['saveLog','自动保存运行日志'],['debug','记录调试日志'],
-  ['saveDebug','自动保存调试日志'],['frames','记录逐帧明细'],['images','直线折返异常停止时保存截图（遮挡 UID）'],['annotate','异常截图叠加检测范围与参数']
+  ['saveDebug','自动保存调试日志'],['frames','记录逐帧明细'],['images','所有方案保存最终画面及失败前帧（遮挡 UID）'],['annotate','截图叠加检测结果与轮次信息']
 ];
 export function LogPreferences({stream}:{stream?:Stream}){
   const [prefs,setPrefs]=useState(settings);
@@ -37,23 +37,33 @@ export function fileStamp(date:Date){
 }
 export const logFilename=(stream:Stream,stamp:string)=>stream+'_'+stamp+'.txt';
 const encodeLog=(rows:string[])=>strToU8('\uFEFF'+rows.join('\r\n'));
-export async function diagnosticZip(run:Run,stamp=fileStamp(new Date())){
+export async function diagnosticZip(source:Run,stamp=fileStamp(new Date())){
+  // Snapshot one selection before the first asynchronous read. A different
+  // task may start or the user may switch tabs while the dialog is open.
+  const run={...source,images:source.images.filter(name=>name.startsWith(source.session+'-')&&/^[a-f0-9]{32}-[0-3]\.jpg$/.test(name))};
+  const included:string[]=[];
   const files:Record<string,Uint8Array>={
     [logFilename('log',stamp)]:encodeLog(run.log),
     [logFilename('debug',stamp)]:encodeLog(run.debug),
     'config.json':strToU8(JSON.stringify(run.settings,null,2)),
     'environment.json':strToU8(JSON.stringify({
-      version:useAppStore.getState().projectInterface?.version??'0.5.3',scheme:run.name,start:new Date(run.start),end:run.end?new Date(run.end):null,
+      version:useAppStore.getState().projectInterface?.version??'0.5.4',session:run.session,scheme:run.name,start:new Date(run.start),end:run.end?new Date(run.end):null,
       platform:navigator.platform,display:[screen.width,screen.height],scale:devicePixelRatio
     },null,2))
   };
   if(run.images.length){
     const {readFile}=await import('@tauri-apps/plugin-fs');
     for(const name of run.images){
-      try{files['screenshots/'+name]=await readFile(await imagePath(name))}
+      try{files['screenshots/'+name]=await readFile(await imagePath(name));included.push(name)}
       catch{toast.warning('有截图无法读取，已保留其余诊断信息')}
     }
   }
+  files['run.json']=strToU8(JSON.stringify({
+    session:run.session,test:run.settings.test_mode||null,scheme:run.name,start:new Date(run.start),
+    outcome:run.outcome||(run.end?'未收到本轮结束信息':'运行中快照'),
+    reason:run.finish||'暂无结束信息',images:included,missing:run.images.filter(i=>!included.includes(i)),
+    final:run.final&&included.includes(run.final)?run.final:'本轮最终图未取得或不可用'
+  },null,2));
   return zipSync(files,{level:3});
 }
 async function download(filename:string,bytes:Uint8Array){
@@ -77,7 +87,7 @@ async function download(filename:string,bytes:Uint8Array){
   toast.success('已导出 '+filename);
 }
 const btn='mp-btn mp-btn-sm shrink-0 disabled:opacity-40';
-function Lines({rows,follow,visible=true}:{rows:string[],follow:boolean,visible?:boolean}){
+export function Lines({rows,follow,visible=true}:{rows:string[],follow:boolean,visible?:boolean}){
   const output=useRef<HTMLDivElement>(null);
   useEffect(()=>{if(visible&&follow&&output.current)output.current.scrollTop=output.current.scrollHeight},[visible,follow,rows.length,rows[rows.length-1]]);
   return <div ref={output} className="h-full overflow-auto px-4 pb-2 font-mono text-xs whitespace-pre-wrap break-all select-text">
@@ -144,16 +154,9 @@ function LogPane({stream,run,index,visible,view,setView}:{stream:Stream,run?:Run
   </section>
 }
 
-export function FishingLogPage({initialView='log'}:{initialView?:LogView}={}){
-  const {runs,error}=useRuns();
-  const [selection,choose]=useState(0);
-  const [view,setViewState]=useState<LogView>(()=>readView(initialView));
-  const index=runs[selection]?selection:0;
-  const run=runs[index];
-  function setView(next:LogView){
-    setViewState(next);
-    try{localStorage.setItem(viewKey,next)}catch{/* Display still works when persistence is unavailable. */}
-  }
+let requestedSession='';
+export function selectLogSession(session:string){requestedSession=session}
+export function DiagnosticActions({run}:{run?:Run}){
   async function exportDiagnostic(){
     if(!run)return;
     const stamp=fileStamp(new Date());
@@ -170,6 +173,23 @@ export function FishingLogPage({initialView='log'}:{initialView?:LogView}={}){
       await openDirectory(dir);
     }catch(e){toast.error('无法打开日志文件夹 '+String(e))}
   }
+  return <>
+    <button className={btn} disabled={!run} onClick={()=>void exportDiagnostic()}>导出诊断包</button>
+    <button className={btn} disabled={!isTauri()} title={isTauri()?undefined:'请在桌面客户端打开日志文件夹'} onClick={()=>void openLogs()}>打开日志文件夹</button>
+  </>;
+}
+
+export function FishingLogPage({initialView='both'}:{initialView?:LogView}={}){
+  const {runs,error}=useRuns();
+  const [selection,choose]=useState(()=>requestedSession?Math.max(0,runs.findIndex(r=>r.session===requestedSession)):0);
+  useEffect(()=>{requestedSession=''},[]);
+  const [view,setViewState]=useState<LogView>(()=>readView(initialView));
+  const index=runs[selection]?selection:0;
+  const run=runs[index];
+  function setView(next:LogView){
+    setViewState(next);
+    try{localStorage.setItem(viewKey,next)}catch{/* Display still works when persistence is unavailable. */}
+  }
   return <section className="flex-1 min-h-0 flex flex-col overflow-auto">
     <header className="mp-page-header"><MobileNavTrigger/><h2 className="mr-auto font-semibold text-lg">日志</h2></header>
     <div className="p-5 flex flex-col gap-4 flex-1 min-h-[430px]">
@@ -180,15 +200,14 @@ export function FishingLogPage({initialView='log'}:{initialView?:LogView}={}){
         <div className="ml-auto flex gap-2" role="group" aria-label="日志视图">
           {(['log','debug','both'] as const).map((key,i)=><button key={key} className={btn+(view===key?' mp-btn-primary':'')} aria-pressed={view===key} onClick={()=>setView(key)}>{['运行','调试','并排'][i]}</button>)}
         </div>
-        <button className={btn} disabled={!run} onClick={()=>void exportDiagnostic()}>导出诊断包</button>
-        <button className={btn} disabled={!isTauri()} title={isTauri()?undefined:'请在桌面客户端打开日志文件夹'} onClick={()=>void openLogs()}>打开日志文件夹</button>
+        <DiagnosticActions run={run}/>
       </div>
       {error&&<p className="text-red-500">{error}</p>}
       <div className={'grid flex-1 min-h-[220px] gap-3 '+(view==='both'?'grid-cols-2':'grid-cols-1')}>
         <LogPane stream="log" run={run} index={index} visible={view!=='debug'} view={view} setView={setView}/>
         <LogPane stream="debug" run={run} index={index} visible={view!=='log'} view={view} setView={setView}/>
       </div>
-      <small className="text-text-muted">导出默认位置为软件目录下的 logs 文件夹 · 异常截图 {run?.images.length??0} 张</small>
+      <small className="text-text-muted">导出默认位置为软件目录下的 logs 文件夹 · 本轮截图 {run?.images.length??0} 张 · {run?.finish||(run?.end?'未收到本轮最终图，未使用其他轮次截图':'结束后保存最终游戏帧')}</small>
     </div>
   </section>
 }

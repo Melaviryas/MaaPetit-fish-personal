@@ -16,7 +16,7 @@ it('names both diagnostics streams with the single TXT export timestamp', async 
     settings: {}, log: ['运行一', '运行二'], debug: ['调试'], images: [] };
   const files = unzipSync(await diagnosticZip(run, stamp));
   expect(Object.keys(files).sort()).toEqual([
-    'config.json', 'debug_20261216_165938.txt', 'environment.json', 'log_20261216_165938.txt',
+    'config.json', 'debug_20261216_165938.txt', 'environment.json', 'log_20261216_165938.txt', 'run.json',
   ]);
   expect(strFromU8(files[logFilename('log', stamp)]).replace(/^\uFEFF/, '')).toBe('运行一\r\n运行二');
   expect(strFromU8(files[logFilename('debug', stamp)]).replace(/^\uFEFF/, '')).toBe('调试');

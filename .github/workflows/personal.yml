@@ -1,7 +1,8 @@
 name: Personal Windows x64
 on:
   push:
-    branches: ['personal-v0.5.3']
+    branches: ['main', 'personal-v0.5.4']
+    paths: ['interface.json', 'src/**', 'client/**', 'tests/**', 'scripts/**', '.github/workflows/personal.yml']
   workflow_dispatch:
     inputs:
       publish:
@@ -79,7 +80,7 @@ jobs:
           path: artifacts/MaaPetit-fish-personal-v*-win-x64.zip
           if-no-files-found: error
   publish:
-    if: github.repository == 'Melaviryas/MaaPetit-fish-personal' && ((github.event_name == 'push' && github.ref == 'refs/heads/personal-v0.5.3') || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'))
+    if: github.repository == 'Melaviryas/MaaPetit-fish-personal' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'))
     needs: [build, regression]
     runs-on: ubuntu-latest
     permissions:
@@ -96,14 +97,14 @@ jobs:
           package="MaaPetit-fish-personal-v${version}-win-x64.zip"
           test -f "$package" && test -f "releases/v${version}.md"
           sha256sum "$package" > SHA256SUMS
-          test "$version" = "0.5.3"
+          test "$version" = "0.5.4"
           if [ "$GITHUB_EVENT_NAME" = push ]; then
-            latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/personal-v0.5.3" --jq .object.sha)
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
             test "$latest" = "$GITHUB_SHA" || { echo "A newer candidate superseded this build"; exit 0; }
           fi
           tag="v${version}"
-          if gh release view "$tag" >/dev/null 2>&1; then tag="v${version}-rc.1"; fi
+          if gh release view "$tag" >/dev/null 2>&1; then echo "Release $tag already exists"; exit 0; fi
           gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "MaaPetit-fish-personal v${version} Windows 测试版（连续定点修正）" --notes-file "releases/v${version}.md" "$package" SHA256SUMS
+            --title "MaaPetit-fish-personal v${version} Windows 测试版（单白线往返）" --notes-file "releases/v${version}.md" "$package" SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}

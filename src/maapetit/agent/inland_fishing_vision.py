@@ -347,11 +347,7 @@ def is_ready_to_cast_inland(fish: FishShadow, *, water_mask: Frame | None = None
     """Return True when the fish is inside the asymmetric cast band (tight upper for sunken ponds, unclipped lower)."""
     if not personal.options().get("station_mode") and is_fish_separated_by_land_barrier(fish, water_mask):
         return False
-    if fish.cy >= INLAND_READY_MIN_Y and fish.dist_to_player <= personal.number("normal",INLAND_READY_MAX_DIST_PX):
-        return True
-    if fish.cy >= INLAND_SIDE_READY_MIN_Y and fish.dist_to_player <= personal.number("side",INLAND_SIDE_READY_MAX_DIST_PX):
-        return True
-    return fish.cy >= INLAND_LOWER_READY_MIN_Y and fish.dist_to_player <= personal.number("lower",INLAND_LOWER_READY_MAX_DIST_PX)
+    return fish.cy >= INLAND_READY_MIN_Y and fish.dist_to_player <= inland_cast_limit(fish)
 
 
 def inland_cancel_cooldown_s(cancel_reason: str | None) -> float:
@@ -530,8 +526,51 @@ def shift_skip_zones(
     return kept
 
 
+def route_rejection(fish, water, axis: float, side: int) -> str:
+    """Same geometry rule for moving scan, parked scan, recheck and preview."""
+    from maapetit.agent.navigation.marked_route import in_fish_band
+    if water is None:
+        return "无有效水面"
+    if personal.options().get("detection") == "box" and not in_fish_band(fish.cy):
+        return "方框外（高度 21%–73%）"
+    dx = fish.cx-axis
+    if abs(dx) <= 20:
+        return "道路中心"
+    if side and dx*side <= 20:
+        return "非当前右岸" if side>0 else "非当前左岸"
+    h,w = water.shape[:2]
+    y,x = int(fish.cy*h/720), int(fish.cx*w/1280)
+    if not (0<=y<h and 0<=x<w and water[y,x].any()):
+        return "非水面"
+    return ""
+
+
+def inland_cast_limit(fish) -> float:
+    """The largest reachable radius from each overlapping cast band."""
+    marked = personal.options().get("marked_route")
+    return max((
+        personal.number(key, default)
+        for key, minimum, default in (
+            ("normal", INLAND_READY_MIN_Y, 380 if marked else INLAND_READY_MAX_DIST_PX),
+            ("side", INLAND_SIDE_READY_MIN_Y, 430 if marked else INLAND_SIDE_READY_MAX_DIST_PX),
+            ("lower", INLAND_LOWER_READY_MIN_Y, INLAND_LOWER_READY_MAX_DIST_PX),
+        ) if fish.cy >= minimum
+    ), default=0.)
+
+
 def pond_decision(fish, water, accepted, approach):
     """Shared display and action decision after the quality and cooldown filters."""
+    opts = personal.options()
+    if opts.get("marked_route"):
+        rejection = route_rejection(fish,water,opts.get("_route_axis",640),
+                                    opts.get("_route_side",int(opts.get("fish_side")=="right")))
+        if rejection:
+            return "skip", rejection
+        limit = personal.number("candidate", INLAND_FISH_MAX_DIST_PX)
+        if fish.dist_to_player > limit:
+            return "skip", f"超候选距离 {fish.dist_to_player:.0f}/{limit:.0f} px"
+        if opts.get("target_quality") == "gold_only" and not fish.is_gold:
+            return "skip", "仅钓金边"
     if fish.cy < INLAND_FISH_MIN_Y:
         return "skip", "超出搜索高度"
     if fish.dist_to_player > personal.number("candidate", INLAND_FISH_MAX_DIST_PX):
@@ -565,6 +604,10 @@ def pond_decision(fish, water, accepted, approach):
               else "高度" if fish.cy < INLAND_READY_MIN_Y else "抛距")
     if summit and approach:
         return "approach", "靠岸·" + reason
+    if opts.get("marked_route"):
+        if reason == "抛距":
+            reason = f"超抛距 {fish.dist_to_player:.0f}/{inland_cast_limit(fish):.0f} px"
+        return "skip", reason+"，主动靠岸关闭"
     return "skip", "受限·" + reason
 
 

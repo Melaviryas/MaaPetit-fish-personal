@@ -21,6 +21,9 @@ export interface Run extends Summary {
   log:string[];
   debug:string[];
   images:string[];
+  finish?:string;
+  final?:string;
+  outcome?:string;
 }
 export const overlayKey='fish.personal.overlay.041';
 export const useRuns=create<{runs:Run[],error:string}>(()=>({runs:[],error:''}));
@@ -70,7 +73,8 @@ export function restoreRuns(){
       for(const run of prev)if(!run.end)run.end=run.paused||run.start;
       const runs=[...useRuns.getState().runs,...prev].slice(0,2);
       useRuns.setState({runs});
-      if(runs.length)display(runs[0]);
+      const ordinary=runs.find(r=>!r.settings.test_mode);
+      if(ordinary)display(ordinary);
       persist();
     };
   };
@@ -79,22 +83,22 @@ export function restoreRuns(){
 function update(run:Run,summary=false){
   const runs=useRuns.getState().runs;
   useRuns.setState({runs:[{...run},...runs.slice(1)]});
-  if(summary)display(run);
+  if(summary&&!run.settings.test_mode)display(run);
   if(run.end)persist();
   else timer??=window.setTimeout(persist,2500);
 }
 export function basicLine(text:string){
   return /开始|启动|停止|暂停|继续|结束|完成|失败|中断|连接|成功|警告|错误|异常|超时|钓获|渔获|保护|掉头|返回/.test(text)
 }
-export function beginRun(instance:string,name:string,mode:string,id:string,test?:string){
+export function beginRun(instance:string,name:string,mode:string,id:string,test?:string,snapshot?:Values){
   if(test) name='[测试] '+name;
   const runs=useRuns.getState().runs;
   const retired=runs[1];
   if(retired?.images.length && isTauri())void removeImages(retired.images);
   const run:Run={instance,name,start:Date.now(),end:0,paused:0,excluded:0,count:0,priced:0,revenue:0,
-    log:[],debug:[],images:[],session:'',settings:{mode,...params(mode,id),...(test?{test_mode:test}:{})}};
+    log:[],debug:[],images:[],session:String(snapshot?.run_id||''),settings:snapshot??{mode,...params(mode,id),...(test?{test_mode:test}:{})}};
   useRuns.setState({runs:[run,...runs.slice(0,1)]});
-  display(run);
+  if(!test)display(run);
   appendRunLog(instance,'启动方案 '+name);
   persist();
 }
@@ -132,7 +136,7 @@ export function clearStream(index:number,stream:Stream){
 }
 export function appendRunLog(instance:string,message:string){
   const run=useRuns.getState().runs[0];
-  if(!run||instance!==run.instance||(run.end&&Date.now()-run.end>3000))return;
+  if(!run||instance!==run.instance||run.end)return;
   if(settings().log!==false&&(settings().detail!==false||basicLine(message))){
     run.log.push(nextLine(message));
     update(run);
@@ -140,18 +144,23 @@ export function appendRunLog(instance:string,message:string){
 }
 export function receiveAgentLine(instance:string,line:string){
   if(!line.startsWith('MP041 '))return false;
-  const run=useRuns.getState().runs[0];
-  if(!run||instance!==run.instance)return true;
   try{
-    const {kind,session,text,file}=JSON.parse(line.slice(6));
-    if(typeof text!=='string'||!/^[a-f0-9]{32}$/.test(session))return false;
-    if(kind==='start'&&!run.session)run.session=session;
-    if(session!==run.session)return true;
-    if(kind==='navigation_pause'&&!run.end){
+    const {kind,session,text,file,images,final,outcome}=JSON.parse(line.slice(6));
+    if(typeof text!=='string'||typeof session!=='string'||!/^[a-f0-9]{32}$/.test(session))return false;
+    const runs=useRuns.getState().runs;
+    const index=runs.findIndex((r,i)=>r.instance===instance&&(r.session===session||
+      (!i&&!r.session&&!r.end&&kind==='start')));
+    if(index<0)return true;
+    const run=runs[index];
+    if(run.finish)return true;
+    run.session=session;
+    const validFile=(name:unknown):name is string=>typeof name==='string'&&name.startsWith(session+'-')&&/^[a-f0-9]{32}-[0-3]\.jpg$/.test(name);
+    if(kind==='navigation_pause'&&!run.end&&!index){
       pauseRun(true);
       window.dispatchEvent(new CustomEvent('fish-navigation-pause',{detail:instance}));
     }
     if(kind==='catch'){
+      if(run.settings.test_mode||run.end||index)return true;
       run.count++;
       const info=lookupFishPriceInfo(text);
       if(info){
@@ -159,12 +168,30 @@ export function receiveAgentLine(instance:string,line:string){
         run.revenue+=calcWeightedUnitPrice(info.sellPrices,loadFishingProfitSettings().starWeights);
       }
     }
-    if(kind==='image'&&typeof file==='string'&&file.startsWith(session+'-')&&!run.images.includes(file))run.images.push(file);
-    if(settings().debug!==false){
-      const entry=kind==='catch'?'钓获 '+(text||'鱼名未识别'):kind==='image'?'已保存异常截图 '+file+' · '+text:text;
+    if(kind==='image'){
+      if(!validFile(file))return true;
+      if(!run.images.includes(file))run.images.push(file);
+    }
+    if(kind==='finish'){
+      if(Array.isArray(images))run.images=Array.from(new Set(images.filter(validFile)));
+      run.final=validFile(final)&&run.images.includes(final)?final:'';
+      run.finish=text;
+      run.outcome=String(outcome||'unknown');
+    }
+    const prefs=settings();
+    if((kind==='message'||kind==='finish')&&prefs.log!==false&&(prefs.detail!==false||basicLine(text)||kind==='finish')){
+      run.log.push(nextLine(text));
+    }
+    if(prefs.debug!==false){
+      const entry=kind==='catch'?'钓获 '+(text||'鱼名未识别'):kind==='image'?'已保存截图 '+file+' · '+text:text;
       run.debug.push(nextLine(entry));
     }
-    update(run,kind==='catch');
+    if(index){
+      const updated=[...runs];
+      updated[index]={...run};
+      useRuns.setState({runs:updated});
+      persist();
+    }else update(run,kind==='catch');
     return true;
   }catch{return false}
 }

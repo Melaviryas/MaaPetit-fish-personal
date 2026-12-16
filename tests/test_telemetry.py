@@ -500,6 +500,8 @@ class TestStructuredTelemetry(unittest.TestCase):
             # Use a fixed midday hour (14:00) so routine daytime events are non-priority.
             real_is_priority = cs._is_priority_sample
             with (
+                # Fresh CI runner: the first event has no earlier sample to throttle.
+                patch.object(cs.time, "monotonic", return_value=1.0),
                 patch.dict(os.environ, env, clear=False),
                 patch.object(cs, "_upload_masked_frame", side_effect=_fake_upload),
                 patch.object(cs.threading, "Thread", _SyncThread),

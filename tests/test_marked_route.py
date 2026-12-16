@@ -81,3 +81,137 @@ def test_return_first_station_can_rearm_while_already_visible():
     for y in (140,160,180,200):
         s.observe_clear(RouteSign("station",y))
     assert not s.suppress
+
+
+def crossing_frame(y, width, occlusion=""):
+    """Synthetic road with the right-hand guide under the player's feet."""
+    frame = np.zeros((720,1280,3),np.uint8)
+    for x in (560,640):
+        low,high = {"":(25,705), "short":(442,705), "split":(25,315),
+                    "hidden":(0,0)}[occlusion]
+        if high:
+            cv2.line(frame,(x,low),(x,high),(245,245,245),10)
+    if y:
+        top = int(y)-4
+        bottom = top+8+(y!=int(y))
+        frame[top:bottom+1,600-width//2:600-width//2+width]=245
+    return frame
+
+
+def test_crossing_latched_before_sight_of_both_rails_is_lost():
+    from maapetit.agent.navigation.marked_route import StationApproach
+    for sequence in (
+        [(244.5,162,""), (279.5,168,"short"), (353,102,"hidden"), (435.5,128,"split")],
+        [(128.5,143,""), (168.5,149,"short"), (228,160,"hidden"),
+         (293,170,"hidden"), (366,108,"hidden"), (449,134,"split")],
+    ):
+        approach = StationApproach()
+        for i,(y,width,occ) in enumerate(sequence):
+            mask = route_mask(crossing_frame(y,width,occ))
+            center,follow,sign = marked_view(mask,2,True)
+            assert (sign.kind if sign else None)=={"":"station","short":"unknown","hidden":None,"split":None}[occ]
+            tracked = approach.observe(mask,center,follow,sign,i*.25,False)
+            assert tracked == RouteSign("station",y) and not approach.waiting
+            if occ=="split":
+                recovered = approach.reacquire(mask,2,True)
+                assert recovered and abs(recovered[1].seed_xy[0]-640)<1
+        assert approach.hits==len(sequence)
+
+
+def test_crossing_cannot_be_fabricated_by_a_stair_gap_raw_bar_or_old_frame():
+    from maapetit.agent.navigation.marked_route import StationApproach
+    def inspect(track, img, now):
+        mask=route_mask(img)
+        return track.observe(mask,*marked_view(mask,2,True),now,False)
+    empty=crossing_frame(0,0,"hidden")
+    track=StationApproach()
+    assert inspect(track,crossing_frame(0,0),0.) is None
+    assert inspect(track,empty,.2) is None and not track.hits
+    assert inspect(track,crossing_frame(435,140,"hidden"),.3)==RouteSign("unknown",435.)
+    assert track.waiting and not track.crossing
+    assert inspect(track,empty,.5).kind=="unknown"
+    for stale,shift,y in ((1.5,0,415),(.2,170,415),(.2,0,130)):
+        t=StationApproach()
+        inspect(t,crossing_frame(340,159),0.)
+        failed=inspect(t,np.roll(crossing_frame(y,130,"hidden"),shift,axis=1),stale)
+        assert failed.kind=="unknown" and t.waiting
+        end=inspect(t,scene(bars=(347,399),start=419),stale+.15)
+        assert end.kind=="end" and not t.hits
+
+
+def test_real_patrol_loop_brakes_twice_without_stair_bypass_or_duplicate():
+    from unittest.mock import patch
+    from maapetit.agent import personal
+    from maapetit.agent.action import inland_lake_fishing as ilf
+    from .test_inland_lake_fishing import InlandLakeFishingLoopTests
+    from .test_tree_chopping import _VirtualTileWorld
+    frames = [crossing_frame(*values) for values in (
+        (0,0,""), (244.5,162,""), (279.5,168,"short"), (353,102,"hidden"), (435.5,128,"split"),
+        (128.5,143,""), (168.5,149,"short"), (228,160,"hidden"), (293,170,"hidden"),
+        (366,108,"hidden"), (449,134,"split"), (0,0,""),
+    )]
+    def forbidden(*args,**kw):
+        raise AssertionError("route test must not cast")
+    for mode in ("route",None):
+        world=_VirtualTileWorld({(0,y):"path" for y in range(-16,12)},route_style="line")
+        i = calls = 0
+        scans = []
+        def capture():
+            nonlocal i,calls
+            calls += 1
+            assert calls<85, world.logs
+            if ord("W") in world._active_key_codes:
+                i = min(i+1,len(frames)-1)
+            return frames[i].copy()
+        def fish(_frame):
+            assert ord("W") not in world._active_key_codes
+            scans.append(i)
+            return []
+        options: dict[str,object]=dict(summit=True,marked_route=True,line_count="double",fish_side="right",
+                     test_mode=mode,enable_sprint=False,max_grid_steps=7,failure_images=False,
+                     auto_eat=False)
+        token=personal._options.set(options)
+        try:
+            with patch.object(world,"capture",side_effect=capture), \
+                 patch.object(ilf.task_time,"monotonic",side_effect=lambda:100.+calls*.25), \
+                 patch.object(ilf,"_dismiss_known_pond_popup",return_value=False), \
+                 patch.object(ilf,"_guard_patrol_frame",side_effect=lambda rt,ad,p,f,**kw:("ok",f)):
+                result=InlandLakeFishingLoopTests()._run_world(world,params=options,
+                    fish_detector_fn=forbidden if mode else fish,aim_side_effect=forbidden)
+            assert result.succeeded and result.casts==0, world.logs
+            assert len([msg for msg in world.logs if "＋ 第" in msg])==2,world.logs
+            assert not any("过梯" in msg for msg in world.logs)
+            assert scans==([] if mode else [4]*3+[10]*3), scans
+        finally:
+            personal._options.reset(token)
+
+
+def test_processed_bar_stays_suppressed_during_occlusion_and_parallel_bars_require_review():
+    from maapetit.agent.navigation.marked_route import StationApproach
+    approach = StationApproach()
+    mask = route_mask(crossing_frame(355,160))
+    approach.observe(mask,*marked_view(mask,2,True),0.,False)
+    ambiguous = route_mask(crossing_frame(427,135,"hidden"))
+    ambiguous[372:382,530:670]=255
+    sign=approach.observe(ambiguous,*marked_view(ambiguous,2,True),.2,False)
+    assert sign and sign.kind=="unknown" and approach.waiting
+    mask=route_mask(crossing_frame(427,135,"hidden"))
+    assert approach.observe(mask,*marked_view(mask,2,True),.33,False)==RouteSign("station",427.)
+    approach.finish()
+    station=MarkedStation(suppress=True)
+    for i in range(8):
+        sign=approach.observe(mask,*marked_view(mask,2,True),1.+.15*i,station.suppress)
+        station.observe_clear(sign)
+        assert station.suppress and not approach.hits
+
+
+def test_stale_track_relocks_only_on_real_crossing_and_same_road():
+    from maapetit.agent.navigation.marked_route import StationApproach
+    for y, shift, occ, accepted in ((315,0,"",True),(315,0,"hidden",False),(315,65,"",False),(140,0,"",False)):
+        track = StationApproach()
+        mask = route_mask(crossing_frame(244,160))
+        track.observe(mask,*marked_view(mask,2,True),0.,False)
+        mask = route_mask(np.roll(crossing_frame(y,160,occ),shift,axis=1))
+        sign = track.observe(mask,*marked_view(mask,2,True),.85,False)
+        assert sign and (sign.kind == "station") == accepted
+        assert track.waiting != accepted

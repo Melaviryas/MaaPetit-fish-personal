@@ -63,10 +63,10 @@ export function PondFrame({view:v,on}:{view:View;on:boolean[]}){
     </g>
     {v.fish.map(({box:[x,y,w,h],state,reason,score,distance,gold,x:cx,y:cy},i)=>{
       const color=colors[state], text=(gold?'金边 ':'')+distance+'px · '+score+'% · '+reason;
-      return <g key={i}>
-        {on[0]&&<rect x={x} y={y} width={w} height={h} fill="none" stroke={color} strokeWidth={4}/>}
+      return <g key={i}><title>{text}</title>
+        {on[0]&&<rect x={x} y={y} width={w} height={h} fill="transparent" stroke={color} strokeWidth={4}/>}
         {on[1]&&<circle cx={cx} cy={cy} r={6} fill={color} stroke="#1a2734" strokeWidth={2}/>}
-        {on[2]&&<text x={Math.max(4,Math.min(x,940))} y={Math.max(32,y-9)} fontSize={25} fontWeight={600}
+        {on[2]&&<text x={Math.max(4,Math.min(x,Math.max(5,1260-text.length*19)))} y={Math.max(32,y-9)} fontSize={19} fontWeight={600}
           fill={color} stroke="#0a1a28" strokeWidth={6} paintOrder="stroke">{text}</text>}
       </g>
     })}

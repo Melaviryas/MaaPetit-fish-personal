@@ -6,7 +6,7 @@
   "preset.SummitRightFishing.label": "Straight return (right bank)",
   "preset.SummitRightFishing.description": "Follow the right line and fish the right bank; use the center for stairs and double-T turns.",
   "preset.SummitFishing.label": "Straight return",
-  "preset.SummitFishing.description": "Follow the center of two lines through terraced ponds.",
+  "preset.SummitFishing.description": "Patrol a straight pond route with configurable guide lines, fishing banks, and markers.",
   "interface.welcome": "Welcome to **MaaPetit-fish-personal**, a personal fishing fork of MaaPetit for Petit Planet, powered by MaaFramework.\n\n> **Free & Open-Source Notice**: MaaPetit is **100% free and open-source** and is never sold by the authors on any marketplace or via paid activation keys. If you paid for this software, please **request a refund immediately and report the seller**!\n> Note: MirrorChyan is only an optional third-party high-speed download mirror; MaaPetit itself is completely free.\n\n- **Personal fork** https://github.com/Melaviryas/MaaPetit-fish-personal\n- **Upstream** https://github.com/architect9331/MaaPetit\n- **Upstream QQ groups** 1131051992 / 1139251633 / 1129074063",
   "option.RecipeExplore_Reserve.label": "Reserve per stack",
   "option.RecipeExplore_Reserve.description": "Keep 0–999 of each ingredient per quality. Skip unreadable stacks.",

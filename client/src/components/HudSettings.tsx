@@ -47,6 +47,7 @@ export function HudSettings(){
      <img src={drawHud(i,350,sample)} className="w-full rounded mb-2" alt={item+'预览'}/>{item}</button>)}</div>
   <label className="flex gap-4">尺寸 <input type="range" min="290" max="530" step="10" value={Number(hud.size)||350} onChange={e=>set({size:+e.target.value})}/>{Number(hud.size)||350} px</label>
   <label className="flex gap-4">透明度 <input type="range" min="35" max="100" value={pref.opacity} onChange={e=>update({opacity:+e.target.value})}/>{pref.opacity}% 不透明</label>
+  <label className="block"><input type="checkbox" checked={hud.autoStart===true} onChange={e=>set({autoStart:e.target.checked})}/> 启动任务时自动打开悬浮窗</label>
   <label className="block"><input type="checkbox" checked={pref.showMode==='fishing'} onChange={e=>{update({showMode:e.target.checked?'fishing':'always'});set({keepMode:true})}}/> 仅钓鱼时显示</label>
   <label className="block"><input type="checkbox" checked={hud.capture!==false} onChange={e=>set({capture:e.target.checked})}/> 允许截图软件捕获悬浮窗</label>
   <label className="block"><input type="checkbox" checked={pref.clickThroughLocked} onChange={e=>update({clickThroughLocked:e.target.checked})}/> 鼠标穿透（开启后请从主界面隐藏或解锁）</label>

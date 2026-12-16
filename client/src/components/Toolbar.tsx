@@ -78,7 +78,7 @@ import { fishingBusy } from '@/services/fishingService';
 import { isTaskSelectedForRun, filterTasksForRun } from '@/utils/taskRunFilter';
 import { isTaskAvailable } from '@/utils/developerTasks';
 import { beginRun,pauseRun } from '@/services/fishingRun';
-import { isFish, params as fishParams, firstRunOverlay } from '@/utils/fishPersonal';
+import { isFish, firstRunOverlay, prepareFishRun, supportsTest } from '@/utils/fishPersonal';
 import { invoke as fishInvoke } from '@tauri-apps/api/core';
 import { isTauri } from '@/utils/paths';
 import { onStateChanged } from '@/services/wsService';
@@ -418,7 +418,7 @@ export function Toolbar({
       const candidates = filterTasksForRun(targetTasks, { startFromTaskId, singleTaskId });
       if (candidates.length!==1 || !isFish(candidates[0].taskName)) return failStart('请选择一个钓鱼方案');
       const testMode=options?.pondTest;
-      if(testMode && !['fishing_summit','fishing_summit_right'].includes(candidates[0].taskName) && !(testMode==='route' && candidates[0].taskName==='fishing_ring'))return failStart('环岛循环只支持仅巡逻测试');
+      if(testMode&&!supportsTest(candidates[0].taskName,testMode))return failStart('当前方案不支持该测试');
       const currentDevMode = useAppStore.getState().devMode;
       const tasksToRun = candidates.filter(
         (task) => isTaskAvailable(projectInterface?.task.find((def) => def.name === task.taskName), currentDevMode),
@@ -1369,12 +1369,19 @@ export function Toolbar({
           },
         );
 
+        if(taskConfigs.length!==1)throw Error('未确认唯一钓鱼任务，已取消');
+        const values=prepareFishRun(candidates[0].taskName,candidates[0].id,testMode);
         if(testMode){
-          if(taskConfigs.length!==1 || taskConfigs[0].entry!=='MaaPetit_InlandLakeFishing') throw Error('无法确认测试入口，已取消');
           const entry='MaaPetit_SummitTest';
-          const values={...fishParams(candidates[0].taskName,candidates[0].id),test_mode:testMode};
           taskConfigs[0]={...taskConfigs[0],entry,pipeline_override:JSON.stringify([{[entry]:{custom_action_param:values}}])};
-          registerEntryTaskName(entry,candidates[0].taskName==='fishing_ring'?'环岛循环测试':'直线折返测试');
+          registerEntryTaskName(entry,'测试 · '+targetInstance.name);
+        }else{
+          const cfg=taskConfigs[0];
+          const overrides=JSON.parse(cfg.pipeline_override);
+          const agentNode=overrides.findLast((item:Record<string,{custom_action_param?:object}>)=>item[cfg.entry]?.custom_action_param)?.[cfg.entry];
+          if(!agentNode)throw Error('未确认钓鱼参数，已取消');
+          agentNode.custom_action_param={...agentNode.custom_action_param,...values};
+          cfg.pipeline_override=JSON.stringify(overrides);
         }
         // 准备 Agent 配置（支持单个或多个 Agent）
         const agentConfigs = normalizeAgentConfigs(projectInterface?.agent);
@@ -1392,7 +1399,7 @@ export function Toolbar({
           : undefined;
 
         if(isTauri()) await fishInvoke('set_fishing_pause',{paused:false});
-        beginRun(targetId,targetInstance.name,candidates[0].taskName,candidates[0].id,testMode);
+        beginRun(targetId,targetInstance.name,candidates[0].taskName,candidates[0].id,testMode,values);
         updateInstance(targetId, { isRunning: true });
         setInstanceTaskStatus(targetId, 'Running');
         setShowAddTaskPanel(false);

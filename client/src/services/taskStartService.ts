@@ -6,7 +6,7 @@ export type AutoConnectPhase = 'idle' | 'searching' | 'connecting' | 'loading_re
 export interface TaskStartOptions extends TaskRunFilterOptions {
   /** 定时策略名称（定时执行时传入） */
   schedulePolicyName?: string;
-  pondTest?: 'route'|'roundtrip'|'shore'|'endpoint';
+  pondTest?: 'inspect'|'route'|'roundtrip'|'shore'|'endpoint';
   /** 自动连接阶段变化回调（用于 UI 状态更新） */
   onPhaseChange?: (phase: AutoConnectPhase) => void;
 }
