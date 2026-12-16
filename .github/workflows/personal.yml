@@ -67,8 +67,8 @@ jobs:
           }
           $version = (Get-Content interface.json -Raw | ConvertFrom-Json).version
           foreach ($file in @("CHANGELOG.md","README.md","ver$version.txt")) {
-            $entry = Get-ChildItem .build/verify -Recurse -File -Filter $file
-            if ($entry.Count -ne 1 -or (Get-FileHash $entry.FullName).Hash -ne (Get-FileHash $file).Hash) {
+            $entry = Join-Path '.build/verify' $file
+            if (!(Test-Path -LiteralPath $entry -PathType Leaf) -or (Get-FileHash -LiteralPath $entry).Hash -ne (Get-FileHash -LiteralPath $file).Hash) {
               throw "Mismatched portable file: $file"
             }
           }
