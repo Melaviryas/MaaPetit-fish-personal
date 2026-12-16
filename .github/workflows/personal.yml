@@ -1,7 +1,7 @@
 name: Personal Windows x64
 on:
   push:
-    branches: ['personal-v0.5.2']
+    branches: ['personal-v0.5.3']
   workflow_dispatch:
     inputs:
       publish:
@@ -11,8 +11,30 @@ on:
 permissions:
   contents: read
 jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      - run: uv run --frozen ty check
+      - run: uv run --frozen pytest -q -n 4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: client/package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - run: pnpm --dir client install --frozen-lockfile
+      - run: pnpm --dir client test
   build:
     runs-on: windows-2022
+    timeout-minutes: 42
     steps:
       - uses: actions/checkout@v6
         with:
@@ -42,6 +64,12 @@ jobs:
             if (!(Get-ChildItem .build/verify -Recurse -File -Filter $part)) { throw "Missing $part" }
           }
           $version = (Get-Content interface.json -Raw | ConvertFrom-Json).version
+          foreach ($file in @("CHANGELOG.md","README.md","ver$version.txt")) {
+            $entry = Get-ChildItem .build/verify -Recurse -File -Filter $file
+            if ($entry.Count -ne 1 -or (Get-FileHash $entry.FullName).Hash -ne (Get-FileHash $file).Hash) {
+              throw "Mismatched portable file: $file"
+            }
+          }
           Copy-Item $zip.FullName "artifacts/MaaPetit-fish-personal-v$version-win-x64.zip"
       - uses: actions/upload-artifact@v6
         with:
@@ -49,8 +77,8 @@ jobs:
           path: artifacts/MaaPetit-fish-personal-v*-win-x64.zip
           if-no-files-found: error
   publish:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && github.repository == 'Melaviryas/MaaPetit-fish-personal'
-    needs: build
+    if: github.repository == 'Melaviryas/MaaPetit-fish-personal' && ((github.event_name == 'push' && github.ref == 'refs/heads/personal-v0.5.3') || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'))
+    needs: [build, regression]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -66,6 +94,8 @@ jobs:
           package="MaaPetit-fish-personal-v${version}-win-x64.zip"
           test -f "$package" && test -f "releases/v${version}.md"
           sha256sum "$package" > SHA256SUMS
-          gh release create "v${version}" --target "$GITHUB_SHA" --title "MaaPetit-fish-personal v${version}" --notes-file "releases/v${version}.md" "$package" SHA256SUMS
+          test "$version" = "0.5.3"
+          gh release create "v${version}" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "MaaPetit-fish-personal v${version} Windows 测试版" --notes-file "releases/v${version}.md" "$package" SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}

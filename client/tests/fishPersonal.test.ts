@@ -1,5 +1,5 @@
 import {test,expect,vi} from 'vitest';
-import {params,save,specific} from '../src/utils/fishPersonal';
+import {importMissingRoutePresets,params,save,specific} from '../src/utils/fishPersonal';
 import {buildTabConfigExportText,importTabConfigFromText} from '../src/utils/tabExportImport';
 import {generateTaskPipelineOverride} from '../src/utils/pipelineOverride';
 import {readFileSync} from 'node:fs';
@@ -85,7 +85,7 @@ test('preview is a distinct terminal pipeline without fishing actions',()=>{
 });
 
 test('station options, calibration defaults and independent ring mode',()=>{
- expect(params(mode,'new')).toMatchObject({station_mode:true,direction_combo:'WA/WD',station_wait:1,warn_px:400,slow_px:330,turn_px:180,frames:3,ring:false});
+ expect(params(mode,'new')).toMatchObject({marked_route:true,line_count:'single',fish_side:'right',station_sign:'plus',end_sign:'equals',station_wait:1,normal:380,side:430,gap:4,gap_extension:2,frames:3,ring:false});
  for(const direction_combo of ['WA/WD','WSA/WSD','SA/SD','SWA/SWD']){
    save('ring',{direction_combo});
    expect(params('fishing_ring','ring')).toMatchObject({direction_combo,ring:true,summit:true,station_mode:true});
@@ -100,4 +100,24 @@ test('shared navigation retry preserves the count when disabled and bounds inval
  expect(params('fishing_ring','b')).toMatchObject({retry_navigation:false,restart_limit:4});
  save('common',{restart_limit:99});
  expect(params(mode,'b').restart_limit).toBe(1);
+});
+
+
+test('default route import is idempotent across reload and does not overwrite renames or settings',()=>{
+ data.clear();
+ const instances=new Map<string,string>();
+ const add=vi.fn((name:string,values:Record<string,number|string|boolean>)=>{
+   const id='preset-'+instances.size;
+   instances.set(id,name);
+   save(id,specific(mode,values));
+   return id;
+ });
+ importMissingRoutePresets(id=>instances.has(id),add);
+ instances.set('preset-0','我的双白线');
+ save('preset-0',{...params(mode,'preset-0'),fish_side:'both'});
+ importMissingRoutePresets(id=>instances.has(id),add);
+ expect(add).toHaveBeenCalledTimes(2);
+ expect([...instances.values()]).toEqual(['我的双白线','直线折返-单线右侧']);
+ expect(params(mode,'preset-0')).toMatchObject({line_count:'double',fish_side:'both'});
+ expect(params(mode,'preset-1')).toMatchObject({line_count:'single',fish_side:'right'});
 });

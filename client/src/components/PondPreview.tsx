@@ -13,7 +13,7 @@ interface View {
   frozen?:boolean;params?:{warn:number;slow:number;turn:number;margin:number;shore:number;offset:number;confidence:number};
   distance?:number|null; banks?:([number,number,number]|null)[]; stand?:number[]|null; aim?:number[]|null;
   stamp:number; key:string; image:string; phase:string; heading:number|null; offset:number|null;
-  marker:boolean; end:boolean; road:number[][]; ranges:number[]; edges:number[][][];
+  marker:boolean; end:boolean; fishBand?:[number,number]|null; sign?:string; signY?:number|null; road:number[][]; ranges:number[]; edges:number[][][];
   fish:{box:number[];x:number;y:number;score:number;distance:number;gold:boolean;reason:string;state:keyof typeof colors}[];
 }
 const points=(p:number[][])=>p.map(x=>x.join(',')).join(' ');
@@ -30,7 +30,9 @@ export function PondFrame({view:v,on}:{view:View;on:boolean[]}){
     </defs>
     <g strokeWidth={3} fill="none">
       {on[6]&&v.edges.map((e,i)=><polygon key={i} points={points(e)} stroke="#45cfff" fill="#43aeff22"/>)}
-      {on[3]&&<g stroke="#70eaff"><circle cx={640} cy={450} r={candidate} clipPath="url(#search)"/>
+      {on[3]&&v.fishBand&&<rect x="2" y={v.fishBand[0]} width="1276" height={v.fishBand[1]-v.fishBand[0]} stroke="#ffbd56"/>}
+      {on[5]&&v.signY!=null&&<line x1="430" x2="850" y1={v.signY} y2={v.signY} stroke="#75fa80" strokeWidth={5}/>}
+      {on[3]&&!v.fishBand&&<g stroke="#70eaff"><circle cx={640} cy={450} r={candidate} clipPath="url(#search)"/>
         <path d="M0 115H1280"/></g>}
       {on[4]&&[normal,side,lower].map((r,i)=><g key={i} stroke={['#ffd975','#ffac59','#ff83cd'][i]}
         clipPath={'url(#band'+[255,275,430][i]+')'}><circle cx={640} cy={450} r={r}/>
@@ -71,7 +73,7 @@ export function PondFrame({view:v,on}:{view:View;on:boolean[]}){
     <rect width={1280} height={43} fill="#112034dc"/>
     <text x="16" y="29" fontSize="21" fill="white">{caption}</text>
     <text x="16" y="702" fontSize="21" fill="white" stroke="#101a29" strokeWidth="5" paintOrder="stroke">
-      {v.phase} · 偏移 {v.offset??'—'} px · 航向 {v.heading??'—'}° · 终点 {v.distance==null?'—':Math.round(v.distance)+' px'}{v.frozen?' · 冻结':''}
+      {v.phase}{v.sign?' · 标记 '+({station:'＋',end:'＝',unknown:'待复核'} as Record<string,string>)[v.sign]:''} · 偏移 {v.offset??'—'} px · 航向 {v.heading??'—'}° · 终点 {v.distance==null?'—':Math.round(v.distance)+' px'}{v.frozen?' · 冻结':''}
     </text>
   </svg>
 }

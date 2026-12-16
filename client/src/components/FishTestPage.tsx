@@ -8,7 +8,7 @@ import {MobileNavTrigger} from './shell/MobileNavTrigger';
 
 const choices=[
  ['inspect','仅检测','只看识别画面，不操作角色。需要调参时请从自动流打开检测预览。'],
- ['route','仅巡逻','沿双线行走，在终点折返，不停下钓鱼。'],
+ ['route','仅巡逻','按所选单／双白线走完整路线，在＋停稳，在＝掉头；不抛竿。'],
  ['shore','单次靠岸与回中','寻找同排可用鱼影，尝试横移靠岸、返回双线中心后结束。'],
  ['endpoint','终点掉头','建议从面向终点的主路开始，转身并沿反向双线走出终点后结束。'],
  ['roundtrip','单次往返','从一端朝另一端出发，首次掉头后返回，到达另一端结束。'],
@@ -41,7 +41,7 @@ export function FishTestPage(){
        {schemes.map(i=><option key={i.id} value={i.id}>{i.name}</option>)}
      </select>
     </div>
-    <div className="mp-card px-4">{choices.filter(([key])=>!ring||key==="inspect"||key==="route").map(([key,title,desc])=><label key={key} className="flex items-center gap-3 py-4 border-b border-border last:border-0">
+    <div className="mp-card px-4">{choices.filter(([key])=>ring?key==="inspect"||key==="route":key!=="shore").map(([key,title,desc])=><label key={key} className="flex items-center gap-3 py-4 border-b border-border last:border-0">
      <input type="radio" checked={test===key} disabled={!!running||starting||preview} onChange={()=>pick(key)}/>
      <span><b>{title}</b><span className="block text-xs mt-1 text-text-secondary">{ring&&key==='route'?'单白线顺时针，依次确认 A、B、C 站，不抛竿。':desc}</span></span></label>)}</div>
     <p className="text-text-secondary">移动测试会控制角色，最长 15 分钟。测试流程不抛竿、不写入渔获统计。可在调试日志查看移动过程。</p>

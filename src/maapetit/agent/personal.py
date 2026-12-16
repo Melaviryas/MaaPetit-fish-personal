@@ -92,17 +92,26 @@ def capture_failure(frames, reason):
     if not opts.get("failure_images", True) or not opts.get("_session"):
         return
     try:
-        for index, (frame, plan) in enumerate(frames[-4:]):
+        for index, sample in enumerate(frames[-4:]):
+            frame, plan = sample[:2]
+            phase = sample[2] if len(sample)>2 else ""
             if frame is None:
                 continue
             if opts.get("annotate_images",True):
                 from maapetit.agent.pond_preview import annotate_failure
                 try:
                     frame = annotate_failure(frame,opts)
+                    if phase:
+                        import cv2
+                        from datetime import datetime
+                        label = ("BEFORE","FIRST FAILURE","RECHECK","RESULT")[index]
+                        cv2.rectangle(frame,(12,frame.shape[0]-48),(660,frame.shape[0]-12),(25,25,25),-1)
+                        cv2.putText(frame,f"{index+1}/4 {label} {datetime.now():%H:%M:%S}",
+                            (22,frame.shape[0]-23),cv2.FONT_HERSHEY_SIMPLEX,.66,(255,255,255),2)
                 except Exception as exc:
                     trace(f"标注失败，保留遮挡原图：{type(exc).__name__}")
             filename = f"{opts['_session']}-{index}.jpg"
             save_image(ROOT / "debug" / "fish-personal" / filename, frame, full_frame=True)
-            event("image", reason, file=filename)
+            event("image", (phase+"：" if phase else "")+reason, file=filename)
     except (OSError, ValueError) as exc:
         trace(f"截图保存失败：{type(exc).__name__}")

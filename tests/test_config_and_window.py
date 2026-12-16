@@ -161,7 +161,11 @@ class TestConfigAndWindowConsistency(unittest.TestCase):
         content = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8-sig")
         self.assertTrue(content.startswith("# MaaPetit-fish-personal 更新日志\n"))
         sections = re.findall(r"^## (v[\d.]+)（[^）]+）$", content, re.MULTILINE)
-        self.assertEqual(sections, ["v0.5.2","v0.5.1","v0.5.0","v0.4.3","v0.4.2","v0.4.1","v0.4"])
+        version = "v" + json.loads((ROOT / "interface.json").read_text(encoding="utf-8"))["version"]
+        self.assertEqual(sections[0], version)
+        self.assertEqual(sections, sorted(set(sections), key=lambda v: tuple(map(int, v[1:].split("."))), reverse=True))
+        self.assertTrue({"v0.5.2","v0.5.1","v0.5.0","v0.4.3","v0.4.2","v0.4.1","v0.4"}.issubset(sections))
+        self.assertIn(version, (ROOT / ("ver" + version[1:] + ".txt")).read_text(encoding="utf-8"))
         self.assertTrue(all("- " in section for section in content.split("\n## ")[1:]))
 
     def test_release_notes_prepend_full_package_download_guidance(self) -> None:

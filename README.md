@@ -18,17 +18,17 @@
 
 ## 版本说明
 
-当前版本为 **v0.5.2**，面向 Windows x64。基于 [MaaPetit v0.2.6-beta.4](https://github.com/architect9331/MaaPetit/tree/v0.2.6-beta.4)，沿用程序名 `MaaPetit.exe`，停用上游自动更新。
+当前版本为 **v0.5.3 测试版**，面向 Windows x64。基于 [MaaPetit v0.2.6-beta.4](https://github.com/architect9331/MaaPetit/tree/v0.2.6-beta.4)，沿用程序名 `MaaPetit.exe`，停用上游自动更新。
 
-[下载 v0.5.2 Windows x64 便携版](https://github.com/Melaviryas/MaaPetit-fish-personal/releases/download/v0.5.2/MaaPetit-fish-personal-v0.5.2-win-x64.zip) · [校验文件](https://github.com/Melaviryas/MaaPetit-fish-personal/releases/download/v0.5.2/SHA256SUMS) · [历史版本与下载](https://github.com/Melaviryas/MaaPetit-fish-personal/releases) · [本地构建与打包](docs/zh-cn/develop/build.md)
+[GitHub Releases · Windows 下载与 SHA-256](https://github.com/Melaviryas/MaaPetit-fish-personal/releases) · [本地构建与打包](docs/zh-cn/develop/build.md)
 
-## 最新更新 · v0.5.2
+## 最新更新 · v0.5.3 测试版
 
-- 选择性同步上游 beta.5 / beta.6 的原版钓鱼更新，保留个人版设置和发布流程。
-- 新增右侧单线折返测试方案，经典双侧折返和环岛保留。
-
-- 统一日志入口，支持单栏、并排、独立 TXT 导出、一键打开日志目录及带导出时间的诊断包。
-- 便携包校验 ZIP 中的更新日志与仓库根目录一致。
+- 统一「直线折返」：单／双白线、仅右侧／两侧可独立选择。新路线用「＋」定点、「＝」掉头；导入默认方案会创建单线右侧和双线右侧两张卡片。
+- 鱼影检测使用按游戏画面比例计算的矩形搜索带；定点站稳后复查鱼影，抛竿取消后先归正。楼梯直行时限可调。
+- 三个设置页签均支持分组折叠；新增可见的重命名和标记图例。仅巡逻不抛竿；诊断包提供异常前后截图。
+- 在个人版基线之上选择性移植 [MaaPetit beta.7](https://github.com/architect9331/MaaPetit/releases/tag/v0.2.6-beta.7) 的咬钩水波保护和超距补抛思路。不整仓合并，也不更换环岛方案。
+- 便携测试包请解压到新目录，不导入 v0.5.2 配置；新地形和不同屏幕比例仍需游戏内验证。
 
 [完整更新日志](CHANGELOG.md)
 
@@ -48,8 +48,8 @@
 
 1. 将便携包完整解压到新目录，运行 `MaaPetit.exe`，按[连接说明](docs/zh-cn/manual/connection.md)连接游戏。
 2. 从「自动流」新建方案，在「通用设置」选择停止条件、日照、钓鱼策略和异常恢复。建议先步行测试。
-3. 直线折返使用三格宽主路，耕种土路中央铺两条绿茵场纵向白线。两端各铺 2×2 双排 T 形，竖脚朝内。斜坡、楼梯无需印花。点击「示意图」查看终点。原版鱼塘巡逻请参阅[单白线说明](docs/zh-cn/manual/features/pond-fishing.md)。
-4. 站在双线中央面向前方，从「测试模式」验证终点掉头与单次往返。正式运行时，每排中部停车，默认等 1 秒，先左后右。同侧连续抛竿，短按 W 后重新检查双线。到达双 T 后转镜头折返。
+3. 直线折返用耕种土路和绿茵场印花。每排池塘中心加横线，与纵线交成「＋」；两端放两条独立横线「＝」，不让纵线穿过。斜坡和楼梯不铺横线。另一个原版鱼塘巡逻仍按[单白线说明](docs/zh-cn/manual/features/pond-fishing.md)运行。
+4. 从「导入 → 导入默认方案」创建两张折返卡片；按实际布局选单线或双线。站到入口、面向纵线，先从「测试模式」运行「仅巡逻」，核对停车、楼梯和两端掉头，再打开钓鱼。
 5. 环岛循环从 A 站前的单线入口开始。A 站先左后右，B 站只看左前池，最多尝试两次，右转后在 C 站先左后右。禁行支路不铺白线。
 6. 异常重启保留当前方案和统计，只重建导航状态。关闭自动重启后，相应异常直接暂停。手动停止、正常结束、连接异常和移动测试不触发自动重启。
 

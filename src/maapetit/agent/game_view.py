@@ -124,6 +124,8 @@ def parse_game_frame(
     size = (width, height)
     if size == REFERENCE_SIZE:
         return (REFERENCE_VIEWPORT, frame)
+    if width * 9 == height * 16 and profile == DisplayProfile.WINDOWED:
+        return (GameViewport(size, 0, height), frame)
     is_fullscreen_ratio = width * 10 == height * 16
     if profile == DisplayProfile.FULLSCREEN and is_fullscreen_ratio:
         inner_height = round(width * 9 / 16)

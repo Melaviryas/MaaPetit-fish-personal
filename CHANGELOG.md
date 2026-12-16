@@ -2,6 +2,13 @@
 
 本个人版由 [Melaviryas](https://github.com/Melaviryas) 基于 [MaaPetit v0.2.6-beta.4](https://github.com/architect9331/MaaPetit/tree/v0.2.6-beta.4) 的代码维护，v0.5.2 在保留个人版基础的同时选择性同步上游 [v0.2.6-beta.5](https://github.com/architect9331/MaaPetit/releases/tag/v0.2.6-beta.5) 与 [v0.2.6-beta.6](https://github.com/architect9331/MaaPetit/releases/tag/v0.2.6-beta.6) 的钓鱼改动。原版客户端、图像识别、钓鱼和导航工作归功于 **architect9331 和 MaaPetit 的贡献者**，本分支沿用 AGPL-3.0-only 许可。上游发布内容见 [MaaPetit 更新日志](https://github.com/architect9331/MaaPetit/blob/main/CHANGELOG.md)；以下只记录个人版实际交付的变更。
 
+## v0.5.3（Windows 测试版）
+
+- 新版直线折返支持单／双白线、仅右侧／两侧；「＋」停车查鱼，「＝」确认后掉头。全新安装用新版默认值，不沿用旧站位。
+- 鱼影使用固定比例检测框，站稳后复查；调整折返常规和侧方抛竿默认距离并增加可调楼梯保护。
+- 界面增加标记图例、设置分组折叠、两张默认卡片及可见的重命名。异常前后截图随诊断包导出。
+- 选择性移植上游 beta.7 的水波保护及超距后沿路线补抛思路；原版鱼塘巡逻和实验环岛仍可独立选择。
+
 ## v0.5.2（正式发布）
 
 - 原版单白线鱼塘接入上游四类分割及配套单线规划，兼容原有的鱼塘设置；海岸巡逻同步 beta.6 的转向、码头绕行和本地诊断统计改动。

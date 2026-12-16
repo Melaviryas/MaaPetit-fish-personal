@@ -13,9 +13,11 @@ from maapetit.agent.diagnostics import ROOT, diagnostic_image
 from maapetit.agent.file_io import read_json
 from maapetit.agent.game_view import parse_game_frame
 from maapetit.agent.inland_ai import get_inland_segmenter
+from maapetit.agent.inland_ai_v6 import get_inland_segmenter as get_preview_segmenter_v6
 from maapetit.agent.inland_fishing_vision import (
     detect_inland_fish_shadows, filter_castable_inland_fishes, pond_decision,
 )
+from maapetit.agent.navigation.marked_route import in_fish_band, marked_view, route_mask
 from maapetit.agent.navigation.line_contour import plan_white_line_contour_2d
 from maapetit.agent.navigation.summit import lane_heading, summit_plan, bank_geometry
 
@@ -40,6 +42,7 @@ def geometry():
 
 
 def observation(frame, plan, water, seen, accepted, approach, phase, marker=None):
+    opts = personal.options()
     image, _ = diagnostic_image(frame)
     ok, jpeg = cv2.imencode(".jpg", cv2.resize(image, (896, 504)), [cv2.IMWRITE_JPEG_QUALITY, 80])
     if not ok:
@@ -47,6 +50,12 @@ def observation(frame, plan, water, seen, accepted, approach, phase, marker=None
     fish: list[dict[str,Any]] = []
     for f in seen[:24]:
         status, reason = pond_decision(f, water, accepted, approach)
+        if opts.get("marked_route") and not in_fish_band(f.cy):
+            status,reason = "skip","在固定鱼影搜索框外"
+        elif opts.get("marked_route") and water is None:
+            status,reason = "skip","无有效水面"
+        elif opts.get("marked_route") and f.dist_to_player > personal.number("candidate",560):
+            status,reason = "skip","超过鱼影候选距离"
         fish.append(dict(box=list(map(int, f.box)), x=round(f.cx), y=round(f.cy),
                          distance=round(f.dist_to_player), score=round(f.peak_contrast),
                          state=status, reason=reason, gold=bool(f.is_gold)))
@@ -71,7 +80,8 @@ def observation(frame, plan, water, seen, accepted, approach, phase, marker=None
         shift = min(params["shore"],params["offset"],max(0,geo[2]-78)) if geo and target["state"]=="approach" else 0
         stand = [round(640+side*shift),450]
         aim = [target["x"],target["y"]]
-    return dict(phase=phase,banks=banks,params=params,stand=stand,aim=aim,
+    return dict(phase=phase,fishBand=[151,526] if opts.get("marked_route") else None,
+                sign=opts.get("_route_sign"),signY=opts.get("_route_sign_y"),banks=banks,params=params,stand=stand,aim=aim,
                 distance=personal.options().get("_end_px"), image=base64.b64encode(jpeg).decode("ascii"), fish=fish, edges=edges,
                 road=[[round(x),round(y)] for x,y in pts], offset=round(plan.dist_to_line_px) if pts else None,
                 heading=round(float(heading),1) if pts else None, end=bool(plan.at_dead_end),
@@ -106,17 +116,23 @@ def patrol_frame(*args):
 
 
 def inspect_frame(frame, options):
-    allowed = ("station_mode","ring","candidate", "normal", "side", "lower", "summit", "target_quality", "approach_shore",
+    allowed = ("marked_route","line_count","fish_side","station_mode","ring","candidate", "normal", "side", "lower", "summit", "target_quality", "approach_shore",
                "warn_px","turn_px","slow_px","max_shore","max_offset","bank_margin","confidence")
     token = personal._options.set({k:options[k] for k in allowed if k in options})
     try:
-        net = get_inland_segmenter()
+        net = get_preview_segmenter_v6() if options.get("marked_route") else get_inland_segmenter()
         seg = net.segment(frame) if net is not None else None
         water = seg.water_mask if seg is not None and seg.water_px >= 2000 else None
         details = {}
         if options.get("ring"):
             from maapetit.agent.navigation.stations import ring_plan
             plan = ring_plan(frame,seg.white_line_mask if seg is not None else None,observation=details)
+        elif options.get("marked_route"):
+            center,plan,sign = marked_view(route_mask(frame,seg.white_line_mask if seg is not None else None),
+                2 if options.get("line_count")=="double" else 1,options.get("fish_side")!="both")
+            personal.options()["_route_sign"] = sign.kind if sign else ""
+            personal.options()["_route_sign_y"] = sign.y if sign else None
+            details["marker"] = sign
         elif options.get("summit"):
             plan = summit_plan(frame, seg.white_line_mask if seg is not None else None, observation=details,turn_px=geometry()["turn"])
             personal.options()["_end_px"] = details.get("end_px")
@@ -125,6 +141,9 @@ def inspect_frame(frame, options):
             plan = plan_white_line_contour_2d(frame,seg_white_line_mask=mask)
         seen = detect_inland_fish_shadows(frame, conf_fish=geometry()["confidence"]/100,water_mask=water, use_inland_seg=water is None)
         accepted = filter_castable_inland_fishes(seen,target_quality=options.get("target_quality","all"))
+        if options.get("marked_route"):
+            accepted = [f for f in accepted if in_fish_band(f.cy) and water is not None and
+                        (options.get("fish_side")=="both" or f.cx>center.seed_xy[0]+20)]
         return observation(frame,plan,water,seen,accepted,options.get("approach_shore",True),
                            "只读调参",details.get("marker"))
     finally:
@@ -213,6 +232,13 @@ def annotate_failure(frame, options):
         c = {"skip":(80,75,255),"ready":(60,245,100),"approach":(20,200,255)}[f["state"]]
         cv2.rectangle(image,(x,y),(x+w,y+h),c,3)
         label(f"{f['state']} {f['distance']}px {f['score']}%",min(1050,x),max(90,y-5),c)
+    if v.get("fishBand"):
+        top,bottom = v["fishBand"]
+        cv2.rectangle(image,(2,top),(image.shape[1]-2,min(image.shape[0]-1,bottom)),(55,200,255),3)
+        if v["signY"] is not None:
+            y = round(v["signY"])
+            cv2.line(image,(450,y),(830,y),(90,245,105),3)
+            label(f"Mark: {v['sign']}",875,y)
     label(f"Road {v['offset']}px  yaw {v['heading']}deg   T={v['end']} distance={v['distance']}px   bank={g['shore']}  limit={g['offset']}",18,28)
     label(f"Search / cast {v['ranges']}   confidence={g['confidence']}%   clearance={g['margin']}px",18,54)
     return image

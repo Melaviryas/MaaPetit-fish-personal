@@ -159,9 +159,9 @@ export function receiveAgentLine(instance:string,line:string){
         run.revenue+=calcWeightedUnitPrice(info.sellPrices,loadFishingProfitSettings().starWeights);
       }
     }
-    if(kind==='image'&&typeof file==='string'&&file.startsWith(session+'-'))run.images.push(file);
+    if(kind==='image'&&typeof file==='string'&&file.startsWith(session+'-')&&!run.images.includes(file))run.images.push(file);
     if(settings().debug!==false){
-      const entry=kind==='catch'?'钓获 '+(text||'鱼名未识别'):kind==='image'?'已保存异常截图 '+file:text;
+      const entry=kind==='catch'?'钓获 '+(text||'鱼名未识别'):kind==='image'?'已保存异常截图 '+file+' · '+text:text;
       run.debug.push(nextLine(entry));
     }
     update(run,kind==='catch');

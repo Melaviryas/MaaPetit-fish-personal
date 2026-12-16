@@ -62,6 +62,14 @@ class TestDisplayProfiles(unittest.TestCase):
         with self.assertRaisesRegex(GameFrameSizeError, "16:10 全屏"):
             runtime.capture()
 
+    def test_native_16x9_frames_normalize_and_map_to_capture(self):
+        for width,height in ((1920,1080),(2560,1440),(3840,2160)):
+            capture = np.full((height,width,3),60,dtype=np.uint8)
+            runtime = Runtime(self.make_context(capture,profile=None))
+            self.assertEqual(runtime.capture().shape,(720,1280,3))
+            runtime.click(640,360,post_delay=0)
+            runtime.controller.post_click.assert_called_once_with(width//2,height//2)
+
     def test_fullscreen_normalizes_native_capture_and_inverse_maps_click(self):
         capture = np.full((720, 1152, 3), 60, dtype=np.uint8)
         runtime = Runtime(self.make_context(capture, profile=DisplayProfile.FULLSCREEN))
