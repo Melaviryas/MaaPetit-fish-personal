@@ -18,16 +18,16 @@
 
 ## 版本说明
 
-当前版本为 **v0.5.1**，面向 Windows x64。基于 [MaaPetit v0.2.6-beta.4](https://github.com/architect9331/MaaPetit/tree/v0.2.6-beta.4)，沿用程序名 `MaaPetit.exe`，停用上游自动更新。
+最新公开版为 **v0.5.1**，面向 Windows x64。基于 [MaaPetit v0.2.6-beta.4](https://github.com/architect9331/MaaPetit/tree/v0.2.6-beta.4)，沿用程序名 `MaaPetit.exe`，停用上游自动更新。
 
 [下载 v0.5.1 Windows x64 便携版](https://github.com/Melaviryas/MaaPetit-fish-personal/releases/download/v0.5.1/MaaPetit-fish-personal-v0.5.1-win-x64.zip) · [校验文件](https://github.com/Melaviryas/MaaPetit-fish-personal/releases/download/v0.5.1/SHA256SUMS) · [历史版本与下载](https://github.com/Melaviryas/MaaPetit-fish-personal/releases) · [本地构建与打包](docs/zh-cn/develop/build.md)
 
-## 最新更新日志 · v0.5.1
+## 最新更新 · v0.5.2（开发中）
 
-- 直线折返会根据两侧水域、横向隔断和上一排的位置判断何时进入 B 站，减少累计位移不足导致的漏站。等待 B 站时步行，调试日志显示下一站和换排依据。
-- 在夜间优先保留原有双线识别，识别失败时再检查中央路面上的两条亮色窄线。连续楼梯上检测到多处地面持续向后移动时，断线保护最多延长 5 秒。原有无位移保护仍生效。
-- 通用设置增加「异常恢复」。直线折返和环岛循环在丢线、卡住或回中超时时停车，默认自动重启巡逻定位 1 次，可关闭或设为 1–5 次。次数用完后保持暂停。手动暂停不会自动恢复，重启不清空本轮统计。
-- 通用设置按功能分组。终点预判、步行、掉头距离保留 400、330、180 px，确认 3 帧。
+- 统一日志入口，支持单栏、并排、独立 TXT 导出、一键打开日志目录及带导出时间的诊断包。
+- 便携包校验 ZIP 中的更新日志与仓库根目录一致。
+
+[完整更新日志](CHANGELOG.md)
 
 ## 功能（此分支中的变更）
 
