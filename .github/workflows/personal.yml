@@ -21,6 +21,8 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --frozen
       - run: uv run --frozen ty check
+      - name: Install CJK fonts for release-card regression
+        run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
       - run: uv run --frozen pytest -q -n 4
       - uses: pnpm/action-setup@v4
         with:
