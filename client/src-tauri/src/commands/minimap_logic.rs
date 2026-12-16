@@ -1,7 +1,6 @@
 //! 悬浮小地图纯函数逻辑（无 Tauri 运行时依赖）：ID 安全校验、多屏矩形钳位。
 use serde::{Deserialize, Serialize};
-#[cfg(test)]
-use serde_json::json;
+use serde_json::{json, Value};
 
 pub const DEFAULT_W: f64 = 300.0;
 pub const DEFAULT_H: f64 = 300.0;
@@ -151,6 +150,15 @@ pub fn clamp_rect_to_monitors(rect: WindowRect, monitors: &[MonitorRect]) -> Win
         width: w,
         height: h,
     }
+}
+
+/// No override file is normal for an island that has not been edited.
+pub fn default_overrides_value() -> Value {
+    json!({
+        "revision": 0, "excluded_ids": [], "forced_ids": [],
+        "runtime_false_positives": [], "miss_counts": {},
+        "include_rects": [], "exclude_rects": [],
+    })
 }
 
 #[cfg(test)]

@@ -57,6 +57,71 @@ fn release_single_instance_lock(app_handle: &tauri::AppHandle) {
     }
 }
 
+/// 以管理员权限重启应用
+#[tauri::command]
+pub fn restart_as_admin(
+    app_handle: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("请在桌面主窗口确认后以管理员身份重启。".into());
+    }
+    #[cfg(windows)]
+    {
+        use winsafe::co::{SEE_MASK, SW};
+        use winsafe::{ShellExecuteEx, SHELLEXECUTEINFO};
+
+        let exe_path = std::env::current_exe().map_err(|e| format!("获取程序路径失败: {}", e))?;
+
+        let exe_path_str = exe_path.to_string_lossy().to_string();
+
+        info!("restart_as_admin: restarting with admin privileges");
+
+        let replace_params = format!(
+            "--wait-for-host {} {}",
+            maapetit_core::single_instance::REPLACE_PID_ARG,
+            std::process::id()
+        );
+        let result = ShellExecuteEx(&SHELLEXECUTEINFO {
+            file: &exe_path_str,
+            parameters: Some(&replace_params),
+            verb: Option::from("runas"),
+            show: SW::SHOWNORMAL,
+            mask: SEE_MASK::NOASYNC | SEE_MASK::FLAG_NO_UI,
+            ..Default::default()
+        });
+
+        // ShellExecuteEx 返回 Result：Ok 表示成功，Err 表示失败
+        if let Err(e) = result {
+            Err(format!("以管理员身份启动失败: 错误码 {}", e.raw()))
+        } else {
+            info!("restart_as_admin: new process started, exiting current");
+            release_single_instance_lock(&app_handle);
+            cleanup_before_exit(&app_handle);
+            // 退出当前进程
+            app_handle.exit(0);
+            Ok(())
+        }
+    }
+
+    #[cfg(not(windows))]
+    {
+        let _ = app_handle;
+        Err("此功能仅在 Windows 上可用".to_string())
+    }
+}
+
+/// 获取系统信息（携带 Tauri 桌面壳版本号）
+#[tauri::command]
+pub fn get_system_info() -> SystemInfo {
+    runtime::get_system_info_with_runtime(tauri::VERSION.to_string())
+}
+
+#[tauri::command]
+pub fn is_elevated() -> bool {
+    runtime::is_elevated()
+}
+
 #[tauri::command]
 pub fn is_workstation_locked() -> bool {
     runtime::is_workstation_locked()
