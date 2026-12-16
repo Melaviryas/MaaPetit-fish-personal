@@ -4,7 +4,7 @@ import {strToU8, zipSync} from 'fflate';
 import {useAppStore} from '@/stores/appStore';
 import {save} from '@/utils/fishPersonal';
 import {MobileNavTrigger} from './shell/MobileNavTrigger';
-import {isTauri,getDataPath,joinPath} from '@/utils/paths';
+import {isTauri,getDataPath,joinPath,openDirectory} from '@/utils/paths';
 import {SwitchTrack} from './ui/SwitchTrack';
 import {basicLine,clearStream, imagePath, settings, useRuns, type Run, type Stream} from '@/services/fishingRun';
 
@@ -12,12 +12,12 @@ const preferences=[
   ['log','记录运行日志'],['detail','记录详细信息'],['saveLog','自动保存运行日志'],['debug','记录调试日志'],
   ['saveDebug','自动保存调试日志'],['frames','记录逐帧明细'],['images','直线折返异常停止时保存截图（遮挡 UID）'],['annotate','异常截图叠加检测范围与参数']
 ];
-export function LogPreferences({stream}:{stream:Stream}){
+export function LogPreferences({stream}:{stream?:Stream}){
   const [prefs,setPrefs]=useState(settings);
   return <div className="mp-card p-4">
     <h3 className="font-semibold">记录设置</h3>
     <div className="grid grid-cols-2 gap-3 mt-3">
-      {preferences.filter(([key])=>(stream==="log")===["log","detail","saveLog"].includes(key)).map(([key,label])=>{
+      {preferences.filter(([key])=>!stream||(stream==="log")===["log","detail","saveLog"].includes(key)).map(([key,label])=>{
         const on=Boolean(prefs[key]??(key!=='frames'));
         return <button key={key} className="flex items-center gap-2 text-xs" role="switch" aria-checked={on}
           onClick={()=>{
@@ -35,13 +35,15 @@ export function fileStamp(date:Date){
   return [date.getFullYear(),date.getMonth()+1,date.getDate(),'_',date.getHours(),date.getMinutes(),date.getSeconds()]
     .map(x=>typeof x==='string'?x:String(x).padStart(2,'0')).join('');
 }
-export async function diagnosticZip(run:Run){
+export const logFilename=(stream:Stream,stamp:string)=>stream+'_'+stamp+'.txt';
+const encodeLog=(rows:string[])=>strToU8('\uFEFF'+rows.join('\r\n'));
+export async function diagnosticZip(run:Run,stamp=fileStamp(new Date())){
   const files:Record<string,Uint8Array>={
-    'log.txt':strToU8(run.log.join('\r\n')),
-    'debug.txt':strToU8(run.debug.join('\r\n')),
+    [logFilename('log',stamp)]:encodeLog(run.log),
+    [logFilename('debug',stamp)]:encodeLog(run.debug),
     'config.json':strToU8(JSON.stringify(run.settings,null,2)),
     'environment.json':strToU8(JSON.stringify({
-      version:'0.5.1',scheme:run.name,start:new Date(run.start),end:run.end?new Date(run.end):null,
+      version:useAppStore.getState().projectInterface?.version??'0.5.2',scheme:run.name,start:new Date(run.start),end:run.end?new Date(run.end):null,
       platform:navigator.platform,display:[screen.width,screen.height],scale:devicePixelRatio
     },null,2))
   };
@@ -75,9 +77,9 @@ async function download(filename:string,bytes:Uint8Array){
   toast.success('已导出 '+filename);
 }
 const btn='mp-btn mp-btn-sm shrink-0 disabled:opacity-40';
-function Lines({rows,follow}:{rows:string[],follow:boolean}){
+function Lines({rows,follow,visible=true}:{rows:string[],follow:boolean,visible?:boolean}){
   const output=useRef<HTMLDivElement>(null);
-  useEffect(()=>{if(follow&&output.current)output.current.scrollTop=output.current.scrollHeight},[follow,rows.length,rows[rows.length-1]]);
+  useEffect(()=>{if(visible&&follow&&output.current)output.current.scrollTop=output.current.scrollHeight},[visible,follow,rows.length,rows[rows.length-1]]);
   return <div ref={output} className="h-full overflow-auto px-4 pb-2 font-mono text-xs whitespace-pre-wrap break-all select-text">
     {rows.map((line,i)=><div key={i} className={'border-b border-border py-1.5 '+(/失败|超时|错误/.test(line)?'text-red-500':/成功|完成/.test(line)?'text-emerald-600':'text-text-secondary')}>{line}</div>)}
     {!rows.length&&<div className="py-4 text-text-muted">暂无记录</div>}
@@ -103,39 +105,90 @@ export function FishingLogs({open,toggle}:{open:boolean,toggle:()=>void}){
     {open&&<div style={{height:expanded?'46vh':'min(175px,23vh)'}}><Lines rows={rows} follow/></div>}
   </section>
 }
-export function FishingLogPage({stream}:{stream:Stream}){
-  const {runs,error}=useRuns();
-  const [index,choose]=useState(0);
+type LogView=Stream|'both';
+const viewKey='fishPersonal.logView';
+function readView(fallback:LogView):LogView{
+  try{
+    const saved=localStorage.getItem(viewKey);
+    return saved==='log'||saved==='debug'||saved==='both'?saved:fallback;
+  }catch{return fallback}
+}
+
+function LogPane({stream,run,index,visible,view,setView}:{stream:Stream,run?:Run,index:number,visible:boolean,view:LogView,setView:(view:LogView)=>void}){
   const [follow,setFollow]=useState(true);
-  const run=runs[index],rows=run?.[stream]??[];
-  const debug=stream==='debug';
-  async function perform(kind:'copy'|'export'|'zip'){
+  const rows=run?.[stream]??[];
+  const title=stream==='log'?'运行日志':'调试日志';
+  async function perform(kind:'copy'|'export'){
     try{
-      const stamp=fileStamp(new Date());
       if(kind==='copy'){
         await navigator.clipboard.writeText(rows.join('\r\n'));
-        toast.success('已复制');
-      }else if(kind==='zip'&&run){
-        await download('diagnostic_'+stamp+'.zip',await diagnosticZip(run));
-      }else await download(stream+'_'+stamp+'.txt',strToU8('\uFEFF'+rows.join('\r\n')));
+        toast.success('已复制 '+title);
+      }else{
+        await download(logFilename(stream,fileStamp(new Date())),encodeLog(rows));
+      }
     }catch(e){toast.error('操作失败 '+String(e))}
   }
-  return <section className="flex-1 min-h-0 flex flex-col overflow-auto">
-    <header className="mp-page-header"><MobileNavTrigger/><h2 className="mr-auto font-semibold text-lg">{debug?'调试日志':'运行日志'}</h2></header>
-    <div className="p-5 flex flex-col gap-4 flex-1 min-h-[430px]">
-      <LogPreferences stream={stream}/>
-      <div className="flex items-center gap-2 flex-wrap text-sm">
-        {['本次','前一轮'].map((label,i)=><button key={label} disabled={i>0&&!runs[i]} className={btn+(i===index?' mp-btn-primary':'')} onClick={()=>choose(i)}>{label}</button>)}
-        <span className="truncate max-w-64">{run&&run.name+' · '+new Date(run.start).toLocaleString('zh-CN')}</span>
-        <label className="ml-auto flex gap-1 items-center text-xs"><input type="checkbox" checked={follow} onChange={()=>setFollow(!follow)}/>自动滚动</label>
+  return <section hidden={!visible} aria-label={title} className="mp-card min-h-0 min-w-0 overflow-hidden">
+    <div className="h-full flex flex-col min-h-0">
+      <div className="flex flex-wrap items-center gap-2 p-2">
+        <b className="mr-auto">{title}</b>
+        <button className={btn} aria-label={view==='both'?'最大化'+title:undefined} onClick={()=>setView(view==='both'?stream:'both')}>{view==='both'?'最大化 ⤢':'恢复并排'}</button>
+        <label className="flex gap-1 items-center text-xs"><input type="checkbox" checked={follow} onChange={()=>setFollow(!follow)}/>自动滚动</label>
         <button className={btn} disabled={!rows.length} onClick={()=>void perform('copy')}>复制</button>
-        <button className={btn} disabled={!rows.length} onClick={()=>{if(confirm('清空所选轮次的'+(debug?'调试':'运行')+'日志？渔获统计将保留。'))clearStream(index,stream)}}>清空</button>
+        <button className={btn} disabled={!rows.length} onClick={()=>{if(confirm('清空所选轮次的'+title+'？渔获统计将保留。'))clearStream(index,stream)}}>清空</button>
         <button className={btn} disabled={!rows.length} onClick={()=>void perform('export')}>导出 TXT</button>
-        {debug&&<button className={btn} disabled={!run} onClick={()=>void perform('zip')}>导出诊断包</button>}
+      </div>
+      <div className="flex-1 min-h-0"><Lines rows={rows.slice(-1500)} follow={follow} visible={visible}/></div>
+      <small className="text-text-muted px-3 py-1">共 {rows.length} 条{rows.length>1500?' · 仅展示最近 1500 条，导出包含全部记录':''}</small>
+    </div>
+  </section>
+}
+
+export function FishingLogPage({initialView='log'}:{initialView?:LogView}={}){
+  const {runs,error}=useRuns();
+  const [selection,choose]=useState(0);
+  const [view,setViewState]=useState<LogView>(()=>readView(initialView));
+  const index=runs[selection]?selection:0;
+  const run=runs[index];
+  function setView(next:LogView){
+    setViewState(next);
+    try{localStorage.setItem(viewKey,next)}catch{/* Display still works when persistence is unavailable. */}
+  }
+  async function exportDiagnostic(){
+    if(!run)return;
+    const stamp=fileStamp(new Date());
+    try{await download('diagnostic_'+stamp+'.zip',await diagnosticZip(run,stamp))}
+    catch(e){toast.error('导出诊断包失败 '+String(e))}
+  }
+  async function openLogs(){
+    try{
+      const {mkdir}=await import('@tauri-apps/plugin-fs');
+      const base=await getDataPath();
+      if(base==='.')throw new Error('无法取得软件数据目录');
+      const dir=joinPath(base,'logs');
+      await mkdir(dir,{recursive:true});
+      await openDirectory(dir);
+    }catch(e){toast.error('无法打开日志文件夹 '+String(e))}
+  }
+  return <section className="flex-1 min-h-0 flex flex-col overflow-auto">
+    <header className="mp-page-header"><MobileNavTrigger/><h2 className="mr-auto font-semibold text-lg">日志</h2></header>
+    <div className="p-5 flex flex-col gap-4 flex-1 min-h-[430px]">
+      <LogPreferences/>
+      <div className="flex items-center gap-2 flex-wrap text-sm">
+        {['本轮','前一轮'].map((label,i)=><button key={label} disabled={i>0&&!runs[i]} aria-pressed={i===index} className={btn+(i===index?' mp-btn-primary':'')} onClick={()=>choose(i)}>{label}</button>)}
+        <span className="truncate max-w-64">{run&&run.name+' · '+new Date(run.start).toLocaleString('zh-CN')}</span>
+        <div className="ml-auto flex gap-2" role="group" aria-label="日志视图">
+          {(['log','debug','both'] as const).map((key,i)=><button key={key} className={btn+(view===key?' mp-btn-primary':'')} aria-pressed={view===key} onClick={()=>setView(key)}>{['运行','调试','并排'][i]}</button>)}
+        </div>
+        <button className={btn} disabled={!run} onClick={()=>void exportDiagnostic()}>导出诊断包</button>
+        <button className={btn} disabled={!isTauri()} title={isTauri()?undefined:'请在桌面客户端打开日志文件夹'} onClick={()=>void openLogs()}>打开日志文件夹</button>
       </div>
       {error&&<p className="text-red-500">{error}</p>}
-      <div className="mp-card flex-1 min-h-0"><Lines rows={rows.slice(-1500)} follow={follow}/></div>
-      <small className="text-text-muted">共 {rows.length} 条{rows.length>1500?' · 仅展示最近 1500 条，导出包含全部记录':''} · 导出默认位置为软件目录下的 logs 文件夹{debug?' · 异常截图 '+(run?.images.length??0)+' 张':''}</small>
+      <div className={'grid flex-1 min-h-[220px] gap-3 '+(view==='both'?'grid-cols-2':'grid-cols-1')}>
+        <LogPane stream="log" run={run} index={index} visible={view!=='debug'} view={view} setView={setView}/>
+        <LogPane stream="debug" run={run} index={index} visible={view!=='log'} view={view} setView={setView}/>
+      </div>
+      <small className="text-text-muted">导出默认位置为软件目录下的 logs 文件夹 · 异常截图 {run?.images.length??0} 张</small>
     </div>
   </section>
 }

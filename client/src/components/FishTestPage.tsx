@@ -15,9 +15,9 @@ const choices=[
 ] as const;
 export function FishTestPage(){
  const instances=useAppStore(s=>s.instances),active=useAppStore(s=>s.activeInstanceId);
- const schemes=instances.filter(i=>i.selectedTasks.some(t=>['fishing_summit','fishing_ring'].includes(t.taskName)&&t.enabled));
+ const schemes=instances.filter(i=>i.selectedTasks.some(t=>['fishing_summit','fishing_summit_right','fishing_ring'].includes(t.taskName)&&t.enabled));
  const inst=schemes.find(i=>i.id===active)??schemes[0];
- const task=inst?.selectedTasks.find(t=>['fishing_summit','fishing_ring'].includes(t.taskName)&&t.enabled);
+ const task=inst?.selectedTasks.find(t=>['fishing_summit','fishing_summit_right','fishing_ring'].includes(t.taskName)&&t.enabled);
  const [test,pick]=useState<typeof choices[number][0]>('inspect');
  const ring=task?.taskName==='fishing_ring';
  const [preview,show]=useState(false),[starting,setStarting]=useState(false);

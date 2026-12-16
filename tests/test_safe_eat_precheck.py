@@ -77,7 +77,7 @@ class TestPerformSafeEatPrecheck(unittest.TestCase):
                 pre_eat_timeout_s=1.0,
             )
         self.assertTrue(ok)
-        self.assertEqual((eaten, latest, rt.keys), (1, "idle_full", [VK_Z]))
+        self.assertEqual((eaten, latest, rt.keys), (1, "idle_full", ["food"]))
 
     def test_timeout_while_busy_never_presses_z(self) -> None:
         rt = _ClockRuntime(["busy_1", "busy_2", "busy_3", "busy_4"])
@@ -138,7 +138,7 @@ class TestPerformSafeEatPrecheck(unittest.TestCase):
                 pre_eat_timeout_s=1.5,
                 pre_eat_settle_s=0.12,
             )
-        self.assertEqual((ok, eaten, latest, rt.keys), (True, 1, "idle_full", [VK_Z]))
+        self.assertEqual((ok, eaten, latest, rt.keys), (True, 1, "idle_full", ["food"]))
         self.assertGreaterEqual(pressed_at[0], 0.34)  # 0.12(popup) + 0.10(poll) + 0.12(confirm)
 
     def test_toast_fast_fade_without_hud_hide_waits_before_confirming(self) -> None:
@@ -178,7 +178,7 @@ class TestPerformSafeEatPrecheck(unittest.TestCase):
                 rt_spin, fv, "t0", max_attempts=1, settle_timeout_s=2.0, poll_interval_s=0.3,
                 idle_hud_ready_fn=lambda _f: True, pre_eat_ready_fn=lambda _f: True,
             )
-        self.assertEqual((ok, eaten, rt_spin.keys), (True, 1, [VK_Z]))
+        self.assertEqual((ok, eaten, rt_spin.keys), (True, 1, ["food"]))
         self.assertEqual(cap_count["n"], 4)  # ceil(0.9 / 0.3) = 3 次跳过 + 第 4 帧确认返回
 
 

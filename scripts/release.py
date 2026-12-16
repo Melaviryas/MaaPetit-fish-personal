@@ -673,6 +673,17 @@ def installer_from_input(input_path: Path, output: Path | None = None) -> Path:
         return build_installer(stage, version, output or ROOT / "artifacts" / f"MaaPetit-v{version}-win-x86_64-setup.exe")
 
 
+def verify_personal_changelog(archive: Path, source: Path) -> None:
+    expected = source.read_bytes()
+    lines = expected.decode("utf-8-sig").splitlines()
+    if not lines or lines[0] != "# MaaPetit-fish-personal 更新日志":
+        raise ValueError("Root CHANGELOG.md is not the personal edition changelog")
+    with zipfile.ZipFile(archive) as package_zip:
+        entries = [entry for entry in package_zip.infolist() if entry.filename == "CHANGELOG.md"]
+        if len(entries) != 1 or package_zip.read(entries[0]) != expected:
+            raise ValueError("Portable ZIP must contain the exact root CHANGELOG.md")
+
+
 def package(executable: Path, *, client_cache: Path | None = None, save_cache: Path | None = None,
             installer_mode: Literal["auto", "required", "skip"] = "auto"):
     if installer_mode not in {"auto", "required", "skip"}:
@@ -705,6 +716,11 @@ def package(executable: Path, *, client_cache: Path | None = None, save_cache: P
         binary_zip = out / f"MaaPetit-v{version}-win-x86_64.zip"
         source_zip = out / f"MaaPetit-v{version}-source.zip"
         write_zip(binary_zip, release_files, stage)
+        try:
+            verify_personal_changelog(binary_zip, ROOT / "CHANGELOG.md")
+        except (ValueError, OSError, zipfile.BadZipFile):
+            binary_zip.unlink(missing_ok=True)
+            raise
         write_zip(source_zip, files, ROOT)
         packages = [binary_zip, source_zip]
         installer_exe = out / f"MaaPetit-v{version}-win-x86_64-setup.exe"

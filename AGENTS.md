@@ -5,8 +5,8 @@ MaaPetit 仓库的公开开发参考（面向协作者与 Coding Agent）。
 ## 个人钓鱼分支维护约定
 
 - 在 Melaviryas/MaaPetit-fish-personal 上维护。讨论和诊断不代表授权修改，区分本地打包、推送仓库、发布 Release 和向上游提交 PR。禁止恢复上游自动更新。
-- 保留原作者署名、AGPL-3.0-only、第三方声明及中文 AI 使用说明。首页只保留最新一版更新，版本记录保存在 `releases/`。仅在发布文件可访问后添加直链。
-- 保留 `fishing_summit`、`fishing_ring` 及旧 TXT 的兼容性。原版单白线鱼塘与海岸巡逻负责对照，新增站位和断线处理放在 `agent/navigation/`。直线折返为三格路双线居中，双 T 仅用于折返。环岛循环使用单线顺时针右转。
+- 保留原作者署名、AGPL-3.0-only、第三方声明及中文 AI 使用说明。首页只摘要当前版本并链接根目录 `CHANGELOG.md`。个人版完整中文历史在根目录，`releases/` 放发布说明。仅在核实发布文件后添加下载直链。
+- 保留 `fishing_summit`、`fishing_ring` 及旧 TXT 的兼容性。仅同步上游与钓鱼相关且已审查的改动，记录实际使用的上游版本或提交；优先复用上游视觉、选鱼和抛竿能力。经典双侧折返点保持现有入口和参数，右侧单线折返使用独立入口和参数，环岛不随折返改动。新增站位和断线处理放在 `agent/navigation/`。直线折返为三格路双线居中，双 T 仅用于折返。环岛循环使用单线顺时针右转。
 - 自动流参数在 `client/src/utils/fishPersonal.ts` 定义，新增字段须检查默认值、持久化、任务参数、执行逻辑和预览。通用设置跨方案共享。异常恢复不得覆盖用户手动暂停、停止或重置统计。
 - 优先回归 A/B 换排、同侧连钓、连续断线、停滞、双 T 防重复、重启次数与手动接管。调试图与诊断包仅留本地，提交测试使用合成画面。区分离线测试、Windows 构建与实机测试。
 
@@ -53,7 +53,7 @@ cargo test --manifest-path client/src-tauri/Cargo.toml --lib --locked
 - **前端界面验收**：改动涉及 `client/src/` 前端代码时，提交 PR 必须附上打包构建后的实际界面截图（含受影响页面的亮/暗主题或关键交互状态）。
 - **Agent 运行边界**：新增 `@agent_action` / `@agent_recognition` 模块必须在 `src/maapetit/agent/main.py` 显式导入；禁止长阻塞 `time.sleep` 或吞掉 `TaskStopped`；键鼠操作统一经 `Runtime`（配合 `mouse_guard`），按键用逻辑名，坐标兼容 16:9 与 16:10。
 - **双语与文档镜像**：修改 `$` 文案须同步 `resource/i18n/zh_cn.json` 与 `en_us.json`；`docs/zh-cn/` 与 `docs/en-us/` 保持 1:1 路径镜像并维护 `docs/nav.json`，文档正文禁用原始 HTML 标签。
-- **更新日志**：用户可见改动或需署名的内部重构在 `changelog.d/<slug>.<feat|opt|fix|refactor|docs>.md` 新增独立碎片（单级 `- ` 列表，无标题），不要直接修改 `CHANGELOG.md`。
+- **更新日志**：用户可见改动或需署名的内部重构在 `changelog.d/<slug>.<feat|opt|fix|refactor|docs>.md` 新增独立碎片（单级 `- ` 列表，无标题）。准备个人版发布时，依据碎片、提交、交付和发布记录更新根目录 `CHANGELOG.md`；不复制上游发布条目，不编日期或链接。便携 ZIP 必须包含根目录同字节的个人版更新日志。
 - **隐私与仓库卫生**：游戏截图与诊断图入库/保存前必须遮黑右下角玩家 UID（代码中调用 `diagnostics.diagnostic_image(frame, full_frame=True)`）；禁止提交 `.build/`、`artifacts/`、`config/`、`logs/`、`debug/`、密钥、本机路径及个人本地 AI 配置文件（如 `AGENTS.override.md`、`CLAUDE*.md`、`.cursor/`、`.mcp.json` 等）。
 
 ## 深入文档

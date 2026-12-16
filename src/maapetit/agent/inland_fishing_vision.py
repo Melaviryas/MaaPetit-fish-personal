@@ -260,6 +260,10 @@ def filter_castable_inland_fishes(
         if any(math.hypot(fish.cx - zx, fish.cy - zy) <= SKIP_ZONE_RADIUS_PX for zx, zy in active_zones):
             continue
         out.append(fish)
+    if not personal.options().get("summit") or personal.options().get("right_lane"):
+        prioritize_gold = str(target_quality or "all").strip().lower() == "gold_priority"
+        out.sort(key=lambda f: (0 if prioritize_gold and f.is_gold else 1,
+                                f.dist_to_player - 1.5 * f.cy, f.dist_to_player))
     return out
 
 

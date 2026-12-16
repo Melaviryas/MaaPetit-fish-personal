@@ -118,6 +118,9 @@ class InstallerPackagingTests(unittest.TestCase):
                 executable = root / 'mxu.exe'
                 executable.write_bytes(b'MZ-fixture-client')
                 (root / "interface.json").write_text('{"version":"0.2.2"}')
+                text = "# MaaPetit-fish-personal 更新日志\n"
+                (root / "CHANGELOG.md").write_text(text, encoding="utf-8")
+                (stage / "CHANGELOG.md").write_text(text, encoding="utf-8")
                 source = root / "source.py"
                 source.write_text('pass')
 

@@ -170,8 +170,8 @@ export function DesktopAppShell({
           </Suspense>
         );
       case 'fishTest': return <FishTestPage/>;
-      case 'fishLog': return <FishingLogPage key="log" stream="log"/>;
-      case 'fishDebug': return <FishingLogPage key="debug" stream="debug"/>;
+      case 'fishLog': return <FishingLogPage/>;
+      case 'fishDebug': return <FishingLogPage initialView="debug"/>;
       case 'statistics':
         return <Suspense fallback={null}>{statisticsView}</Suspense>;
       case 'settings':

@@ -805,7 +805,7 @@ class TestInputEatAndCompetitionHardening(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(eaten, 0)
         self.assertEqual(latest, "hud_clear")
-        self.assertEqual(keys, [VK_Z])
+        self.assertEqual(keys, ["food"])
 
     def test_fallback_eat_wires_stamina_toast_callback_across_actions(self) -> None:
         rt = _make_stub_runtime(find_text_fn=lambda *a, **kw: SimpleNamespace(text="没有力气"))

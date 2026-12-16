@@ -1,9 +1,11 @@
 name: Personal Windows x64
 on:
+  push:
+    branches: ['personal-v0.5.2']
   workflow_dispatch:
     inputs:
       publish:
-        description: '发布 v0.5.1（仅限 main）'
+        description: '发布当前个人版版本（仅限 main）'
         type: boolean
         default: false
 permissions:
@@ -36,17 +38,18 @@ jobs:
           $zip = Get-ChildItem artifacts/*win*x86_64.zip
           if ($zip.Count -ne 1) { throw "Expected one ZIP" }
           Expand-Archive $zip.FullName -DestinationPath .build/verify
-          foreach ($part in @("MaaPetit.exe","interface.json","python.exe","fish_det.onnx")) {
+          foreach ($part in @("MaaPetit.exe","interface.json","python.exe","fish_det.onnx","inland_seg.onnx","inland_seg_v6.onnx")) {
             if (!(Get-ChildItem .build/verify -Recurse -File -Filter $part)) { throw "Missing $part" }
           }
-          Copy-Item $zip.FullName artifacts/MaaPetit-fish-personal-v0.5.1-win-x64.zip
+          $version = (Get-Content interface.json -Raw | ConvertFrom-Json).version
+          Copy-Item $zip.FullName "artifacts/MaaPetit-fish-personal-v$version-win-x64.zip"
       - uses: actions/upload-artifact@v6
         with:
           name: personal-windows
-          path: artifacts/MaaPetit-fish-personal-v0.5.1-win-x64.zip
+          path: artifacts/MaaPetit-fish-personal-v*-win-x64.zip
           if-no-files-found: error
   publish:
-    if: inputs.publish && github.ref == 'refs/heads/main' && github.repository == 'Melaviryas/MaaPetit-fish-personal'
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && github.repository == 'Melaviryas/MaaPetit-fish-personal'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -59,7 +62,10 @@ jobs:
         with:
           name: personal-windows
       - run: |
-          sha256sum *.zip > SHA256SUMS
-          gh release create v0.5.1 --target "$GITHUB_SHA" --title "MaaPetit-fish-personal v0.5.1" --notes-file releases/v0.5.1.md *.zip SHA256SUMS
+          version=$(python3 -c 'import json; print(json.load(open("interface.json"))["version"])')
+          package="MaaPetit-fish-personal-v${version}-win-x64.zip"
+          test -f "$package" && test -f "releases/v${version}.md"
+          sha256sum "$package" > SHA256SUMS
+          gh release create "v${version}" --target "$GITHUB_SHA" --title "MaaPetit-fish-personal v${version}" --notes-file "releases/v${version}.md" "$package" SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}

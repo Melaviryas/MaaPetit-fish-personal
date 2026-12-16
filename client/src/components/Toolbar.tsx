@@ -418,7 +418,7 @@ export function Toolbar({
       const candidates = filterTasksForRun(targetTasks, { startFromTaskId, singleTaskId });
       if (candidates.length!==1 || !isFish(candidates[0].taskName)) return failStart('请选择一个钓鱼方案');
       const testMode=options?.pondTest;
-      if(testMode && candidates[0].taskName!=='fishing_summit' && !(testMode==='route' && candidates[0].taskName==='fishing_ring'))return failStart('环岛循环只支持仅巡逻测试');
+      if(testMode && !['fishing_summit','fishing_summit_right'].includes(candidates[0].taskName) && !(testMode==='route' && candidates[0].taskName==='fishing_ring'))return failStart('环岛循环只支持仅巡逻测试');
       const currentDevMode = useAppStore.getState().devMode;
       const tasksToRun = candidates.filter(
         (task) => isTaskAvailable(projectInterface?.task.find((def) => def.name === task.taskName), currentDevMode),
