@@ -3,6 +3,8 @@
   "preset.InlandLakeFishing.description": "沿单白线巡逻，保留原版终点动作。",
   "preset.RingFishing.label": "环岛循环（实验）",
   "preset.RingFishing.description": "单白线顺时针巡逻，直角处右转。",
+  "preset.SummitRightFishing.label": "直线折返（右线单侧）",
+  "preset.SummitRightFishing.description": "随右侧白线连续找鱼，经过楼梯和双 T 时回中。",
   "preset.SummitFishing.label": "直线折返",
   "preset.SummitFishing.description": "沿双白线居中往返，适用于多层鱼塘。",
   "interface.welcome": "欢迎使用 **MaaPetit-fish-personal**！这是基于 MaaPetit 和 MaaFramework 的《星布谷地》个人自用钓鱼专用 Fork。\n\n> **免费开源防骗声明**：MaaPetit **完全免费开源**，官方从未在闲鱼、淘宝等任何平台售卖，也不存在付费卡密或激活码。如果你是**付费购买**获得的本软件，请**立即申请退款并举报商家**！\n> 注：Mirror酱 仅为可选第三方高速下载通道，软件本体完全免费。\n\n- **当前项目 GitHub**　https://github.com/Melaviryas/MaaPetit-fish-personal\n- **原版 GitHub**　https://github.com/architect9331/MaaPetit\n- **原版 QQ 群**　1131051992 / 1139251633 / 1129074063",

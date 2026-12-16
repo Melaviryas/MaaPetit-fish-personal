@@ -718,7 +718,7 @@ def package(executable: Path, *, client_cache: Path | None = None, save_cache: P
         write_zip(binary_zip, release_files, stage)
         try:
             verify_personal_changelog(binary_zip, ROOT / "CHANGELOG.md")
-        except (ValueError, OSError):
+        except (ValueError, OSError, zipfile.BadZipFile):
             binary_zip.unlink(missing_ok=True)
             raise
         write_zip(source_zip, files, ROOT)

@@ -146,6 +146,12 @@ def _original_plan(frame, segmentation=None, *, foot=(640,450), observation=None
         info["marker"] = marker
     end = (info["end_px"] <= turn_px if marker is not None and turn_px is not None
            else double_t(mask,x,width,py))
+    if observation is not None:
+        # A short white-painted bridge landing must not enable the right-lane leg.
+        support = sorted(float(y) for y in rows[:,0] if py-190 <= y <= py+30)
+        observation["pair_widths"] = tuple(max(24., min(220., float(width(py-d)))) for d in (0,185,285))
+        observation["continuous_pair"] = (len(support) >= 16 and support[-1] >= py-28
+            and support[0] <= py-170 and max(b-a for a,b in zip(support,support[1:])) <= 32)
     reach = py-min(rows[:,0])
     if reach < 26 and not end:
         return lost
@@ -400,7 +406,7 @@ def safe_bank(fish, water, margin=30):
             and edge < abs(fish.cx-640)+25)
 
 
-def reverse_lock(runtime, adapter, camera, planner, pitch, trace, samples, confirm=4, tolerance=8, retries=2):
+def reverse_lock(runtime, adapter, camera, planner, pitch, trace, samples, confirm=4, tolerance=8, retries=2, *, max_offset=85):
     """Sweep a bounded angle, then verify reverse lane *after* resetting pitch."""
     for attempt in range(retries+1):
         if attempt:
@@ -439,7 +445,7 @@ def reverse_lock(runtime, adapter, camera, planner, pitch, trace, samples, confi
                 if abs(heading)>tolerance:
                     camera(runtime.controller,round(max(-96,min(96,heading*2.5))),0)
                     streak = 0
-                elif plan.dist_to_line_px > 85:
+                elif plan.dist_to_line_px > max_offset:
                     break
                 else:
                     streak += 1

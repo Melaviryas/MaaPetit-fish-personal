@@ -22,7 +22,10 @@
 
 [下载 v0.5.1 Windows x64 便携版](https://github.com/Melaviryas/MaaPetit-fish-personal/releases/download/v0.5.1/MaaPetit-fish-personal-v0.5.1-win-x64.zip) · [校验文件](https://github.com/Melaviryas/MaaPetit-fish-personal/releases/download/v0.5.1/SHA256SUMS) · [历史版本与下载](https://github.com/Melaviryas/MaaPetit-fish-personal/releases) · [本地构建与打包](docs/zh-cn/develop/build.md)
 
-## 最新更新 · v0.5.2（开发中）
+## 最新更新 · v0.5.2（测试分支，未发布）
+
+- 选择性同步上游 beta.5 / beta.6 的原版钓鱼更新，保留个人版设置和发布流程。
+- 新增右侧单线折返测试方案，经典双侧折返和环岛保留。
 
 - 统一日志入口，支持单栏、并排、独立 TXT 导出、一键打开日志目录及带导出时间的诊断包。
 - 便携包校验 ZIP 中的更新日志与仓库根目录一致。

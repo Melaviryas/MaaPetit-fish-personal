@@ -7,6 +7,7 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+import zipfile
 from unittest import mock
 
 import release
@@ -199,6 +200,24 @@ class ReleaseCacheTests(unittest.TestCase):
 
             self.assertEqual(len(stages), 1)
             self.assertFalse(stages[0].exists())
+
+    def test_portable_changelog_accepts_only_the_current_root_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "CHANGELOG.md"
+            source.write_text("# MaaPetit-fish-personal 更新日志\n\n- test\n", encoding="utf-8")
+            archive = root / "portable.zip"
+            with zipfile.ZipFile(archive, "w") as archive_zip:
+                archive_zip.write(source, "CHANGELOG.md")
+            release.verify_personal_changelog(archive, source)
+            with zipfile.ZipFile(archive, "w") as archive_zip:
+                archive_zip.writestr("CHANGELOG.md", "# upstream")
+            with self.assertRaisesRegex(ValueError, "exact root CHANGELOG.md"):
+                release.verify_personal_changelog(archive, source)
+            with zipfile.ZipFile(archive, "w"):
+                pass
+            with self.assertRaisesRegex(ValueError, "exact root CHANGELOG.md"):
+                release.verify_personal_changelog(archive, source)
 
     def test_is_local_helper_allows_root_agents_md_and_filters_personal_overrides(self):
         fake_root = Path("/repo")

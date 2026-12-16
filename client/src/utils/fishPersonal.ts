@@ -2,7 +2,7 @@ export type Value = number | string | boolean;
 export type Values = Record<string,Value>;
 export const modes:Record<string,string> = {
   fishing_spot:'定点自动钓鱼', fishing_coastal:'海岸巡逻', fishing_inland_lake:'鱼塘巡逻',
-  fishing_bazaar_bridge:'星空街市绕桥', fishing_summit:'直线折返', fishing_ring:'环岛循环（实验）'
+  fishing_bazaar_bridge:'星空街市绕桥', fishing_summit:'直线折返（经典双侧）', fishing_summit_right:'直线折返（右线单侧）', fishing_ring:'环岛循环（实验）'
 };
 export const isFish = (name:string) => Object.prototype.hasOwnProperty.call(modes,name);
 export type Field = [string,string,Value, (number|Record<string,string>)?, number?, number?];
@@ -14,7 +14,7 @@ export const common:Values = {retry_navigation:true,restart_limit:1,sunrise:"07:
   auto_eat:true,record_harvest:true,auto_radiant_screenshot:false,auto_claim_footprints:false};
 for(const [key,,v,,off] of limits){common[key]=v;common[key+'Off']=off}
 export function fields(mode:string,advanced:boolean):Field[]{
- const spot=mode==='fishing_spot',sea=mode==='fishing_coastal',ring=mode==='fishing_ring',summit=ring||mode==='fishing_summit',pond=summit||mode==='fishing_inland_lake';
+ const spot=mode==='fishing_spot',sea=mode==='fishing_coastal',ring=mode==='fishing_ring',right=mode==='fishing_summit_right',summit=ring||right||mode==='fishing_summit',pond=summit||mode==='fishing_inland_lake';
  const result:Field[]=[];
  if(advanced){
    result.push(['bite_timeout','等待咬钩超时（秒）',pond?20:18,8,40],['reel_timeout','收竿超时（秒）',45,15,60]);
@@ -32,13 +32,14 @@ export function fields(mode:string,advanced:boolean):Field[]{
   ['allow_start_map_return','启动时允许通过地图返回海岸',false],['coast_offset_px','海岸偏移（px）',45,-40,260]);
  else if(pond){
    if(!summit)result.push(['route_end_mode','白线终点动作','turnaround',{turnaround:'掉头往返',stop:'到达终点停止'}]);
-   if(summit)result.push(
+   if(summit&&!right)result.push(
      ['direction_combo','左右转向短按','WA/WD',{'WA/WD':'WA / WD','WSA/WSD':'WSA / WSD','SA/SD':'SA / SD','SWA/SWD':'SWA / SWD'}],
      ['station_wait','到站停留（秒）',1,.3,4,.1],['tap_ms','转向与归正短按（毫秒）',65,30,160,5]);
    if(summit&&!ring)result.push(['route_end_mode','终点动作','turnaround',{turnaround:'掉头往返',stop:'到达终点停止'}]);
-   if(!ring)result.push(['approach_shore','主动靠岸',!summit]);
+   if(!ring)result.push(['approach_shore','主动靠岸',!summit||right]);
    if(!summit)result.push(['align_camera','自动调整镜头',true]);
  }else result.push(['avoid_competition','避免与其他玩家抢鱼',true]);
+ if(right) return result.filter(([key])=>key!=='scans' && key!=='retries');
  if(ring) return result.filter(([k])=>!['warn_px','slow_px','turn_px','turn_retry','max_offset','max_shore'].includes(k)).map((f):Field=>f[0]==='frames'?[f[0],'单线与转角确认帧数',3,2,10]:f);
  return result;
 }
@@ -88,7 +89,7 @@ export function params(mode:string,id:string){
  const fixed=spot&&(!g.auto_aim||g.cast_strategy==='fixed');
  const debug=read('diagnostics');
  return {...s,...sunHours(g),retry_navigation:g.retry_navigation,restart_limit:g.restart_limit,fish_debug:debug.debug!==false,trace_frames:!!debug.frames,
-   failure_images:debug.images!==false,annotate_images:debug.annotate!==false,fish_personal:true,summit:['fishing_summit','fishing_ring'].includes(mode),ring:mode==='fishing_ring',station_mode:['fishing_summit','fishing_ring'].includes(mode),
+   failure_images:debug.images!==false,annotate_images:debug.annotate!==false,fish_personal:true,summit:['fishing_summit','fishing_summit_right','fishing_ring'].includes(mode),right_lane:mode==='fishing_summit_right',ring:mode==='fishing_ring',station_mode:['fishing_summit','fishing_ring'].includes(mode),
    custom_stop:Boolean(cap||time),custom_target_catches:cap,custom_max_duration_minutes:time,max_catches:cap,
    no_catch_stop_minutes:g.idleOff?0:g.idle,notice_minutes:g.noticeOff?0:g.notice,
    auto_eat:g.auto_eat,record_harvest:g.record_harvest,auto_radiant_screenshot:g.auto_radiant_screenshot,

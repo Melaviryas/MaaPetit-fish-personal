@@ -43,7 +43,7 @@ export async function diagnosticZip(run:Run,stamp=fileStamp(new Date())){
     [logFilename('debug',stamp)]:encodeLog(run.debug),
     'config.json':strToU8(JSON.stringify(run.settings,null,2)),
     'environment.json':strToU8(JSON.stringify({
-      version:'0.5.1',scheme:run.name,start:new Date(run.start),end:run.end?new Date(run.end):null,
+      version:useAppStore.getState().projectInterface?.version??'0.5.2',scheme:run.name,start:new Date(run.start),end:run.end?new Date(run.end):null,
       platform:navigator.platform,display:[screen.width,screen.height],scale:devicePixelRatio
     },null,2))
   };

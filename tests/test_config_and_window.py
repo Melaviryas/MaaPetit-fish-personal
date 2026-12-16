@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import tempfile
+from unittest import mock
 import re
 import unittest
 
@@ -157,9 +159,10 @@ class TestConfigAndWindowConsistency(unittest.TestCase):
 
     def test_changelog_sections_parseable(self) -> None:
         content = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8-sig")
-        matches = list(publish_release.SECTION_RE.finditer(content))
-        self.assertGreaterEqual(len(matches), 1)
-        self.assertTrue(publish_release.has_notes(matches[0][3]))
+        self.assertTrue(content.startswith("# MaaPetit-fish-personal 更新日志\n"))
+        sections = re.findall(r"^## (v[\d.]+)（[^）]+）$", content, re.MULTILINE)
+        self.assertEqual(sections, ["v0.5.2","v0.5.1","v0.5.0","v0.4.3","v0.4.2","v0.4.1","v0.4"])
+        self.assertTrue(all("- " in section for section in content.split("\n## ")[1:]))
 
     def test_release_notes_prepend_full_package_download_guidance(self) -> None:
         import os
@@ -167,7 +170,12 @@ class TestConfigAndWindowConsistency(unittest.TestCase):
         prev_repo = os.environ.get("GITHUB_REPOSITORY")
         os.environ["GITHUB_REPOSITORY"] = "architect9331/MaaPetit"
         try:
-            notes = publish_release.release_notes("0.1.11", "v0.1.11", "deadbeef")
+            # The upstream publish helper still uses the upstream changelog format.
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "CHANGELOG.md").write_text("## [0.1.11]\n\n- Test note\n",encoding="utf-8")
+                with mock.patch.object(publish_release,"ROOT",root):
+                    notes = publish_release.release_notes("0.1.11", "v0.1.11", "deadbeef")
         finally:
             if prev_repo is None:
                 os.environ.pop("GITHUB_REPOSITORY", None)

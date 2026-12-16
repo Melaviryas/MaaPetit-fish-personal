@@ -91,7 +91,7 @@ export function PondPreview({id,mode,live,close}:{id:string;mode:string;live:boo
   const [view,show]=useState<View>();
   const [status,setStatus]=useState('正在连接游戏画面…');
   const [freeze,pause]=useState(false);
-  const [on,toggle]=useState(()=>labels.map((_,i)=>mode==='fishing_summit'||![9,10].includes(i)));
+  const [on,toggle]=useState(()=>labels.map((_,i)=>['fishing_summit','fishing_summit_right'].includes(mode)||![9,10].includes(i)));
   const held=useRef(false);
   const [pos,move]=useState({x:18,y:112});
   const root=useRef<HTMLDivElement>(null);

@@ -1,8 +1,11 @@
 # MaaPetit-fish-personal 更新日志
 
-本个人版由 [Melaviryas](https://github.com/Melaviryas) 基于 [MaaPetit v0.2.6-beta.4](https://github.com/architect9331/MaaPetit/tree/v0.2.6-beta.4) 的代码维护。原版客户端、图像识别、钓鱼和导航工作归功于 **architect9331 和 MaaPetit 的贡献者**，本分支沿用 AGPL-3.0-only 许可。上游发布内容见 [MaaPetit 更新日志](https://github.com/architect9331/MaaPetit/blob/main/CHANGELOG.md)；以下只记录个人版实际交付的变更。
+本个人版由 [Melaviryas](https://github.com/Melaviryas) 基于 [MaaPetit v0.2.6-beta.4](https://github.com/architect9331/MaaPetit/tree/v0.2.6-beta.4) 的代码维护，v0.5.2 在保留个人版基础的同时选择性同步上游 [v0.2.6-beta.5](https://github.com/architect9331/MaaPetit/releases/tag/v0.2.6-beta.5) 与 [v0.2.6-beta.6](https://github.com/architect9331/MaaPetit/releases/tag/v0.2.6-beta.6) 的钓鱼改动。原版客户端、图像识别、钓鱼和导航工作归功于 **architect9331 和 MaaPetit 的贡献者**，本分支沿用 AGPL-3.0-only 许可。上游发布内容见 [MaaPetit 更新日志](https://github.com/architect9331/MaaPetit/blob/main/CHANGELOG.md)；以下只记录个人版实际交付的变更。
 
-## v0.5.2（开发中，尚未发布）
+## v0.5.2（测试分支，尚未发布）
+
+- 原版单白线鱼塘接入上游四类分割及配套单线规划，兼容原有的鱼塘设置；海岸巡逻同步 beta.6 的转向、码头绕行和本地诊断统计改动。
+- 新增右侧单线折返测试方案。平地沿行进方向右线扫同侧鱼塘，过梯回中，双 T 对齐后切换返程右线；保留原经典双侧折返和环岛入口。
 
 - 合并运行与调试日志入口，支持单栏或左右并排，可最大化一栏后恢复并排；本轮和前一轮共用一个选择。
 - 日志可分别复制、清空和导出 TXT；诊断 ZIP 同时包含运行与调试日志，两份 TXT 和 ZIP 共享导出时间。

@@ -21,6 +21,7 @@ const help:Record<string,string>={
  fishing_inland_lake:'站在单条白线上，面向巡逻方向。根据游戏日照时间设置日出、日落，在白线尽头掉头或停止。',
  fishing_bazaar_bridge:'在星空街市的桥角附近启动。按 H 形路线依次巡逻，开启避让后会跳过其他玩家正在垂钓的区域。',
  fishing_ring:'实验方案。站在入口单白线上，面向区域中心启动。只在行进路线铺白线，中心铺向右的直角，禁行支路不铺。A 先左后右，B 只看左前方，最多尝试两次，右转后 C 先左后右。请全程看护。',
+ fishing_summit_right:'保留双白线。平地走右线、只钓同侧鱼塘，见鱼就停；楼梯和双 T 前回到中轴，掉头对齐后沿返程右线继续。首次请步行看护。',
  fishing_summit:'道路铺设要求\n路面：耕种土路\n印花：绿茵场\n道路宽度：3 格\n正常道路：双纵向白线\n道路终点：2×2 双排 T 形，竖脚朝向道路内部\n楼梯及斜坡：无需铺设印花\n具体铺设方式请点击「示意图」查看。\n\n站在两条白线之间，面向道路启动。每排中点先左后右，同侧不重复转向。短按 W 后确认双线，双 T 处转镜头 180°。首次运行请步行测试并观察楼梯和两端掉头。'
 };
 function SectionTitle({label}:{label:string}){
@@ -29,7 +30,7 @@ function SectionTitle({label}:{label:string}){
 const btn='mp-btn mp-btn-sm shrink-0 disabled:opacity-40';
 const input='px-2 h-8 text-[13px] rounded-lg border border-border bg-bg-panel text-text-primary disabled:opacity-45';
 const row='flex items-center gap-3 min-h-12 border-b border-border py-2 justify-between';
-const descriptions:Record<string,string>={fishing_ring:'单白线 · 顺时针右转 · 三站钓鱼',fishing_summit:'双白线居中 · 断线直行 · 双排 T 形终点',fishing_inland_lake:'原版单白线 · 自动靠岸 · 白线终点动作',fishing_coastal:'沿岸巡逻 · 绕过码头 · 自动复位',fishing_spot:'原地抛竿 · 手动接管 · 自动收竿',fishing_bazaar_bridge:'H 形巡逻 · 桥角定位 · 玩家避让'};
+const descriptions:Record<string,string>={fishing_ring:'单白线 · 顺时针右转 · 三站钓鱼',fishing_summit_right:'右白线 · 右岸找鱼 · 双 T 折返',fishing_summit:'双白线居中 · 断线直行 · 双排 T 形终点',fishing_inland_lake:'原版单白线 · 自动靠岸 · 白线终点动作',fishing_coastal:'沿岸巡逻 · 绕过码头 · 自动复位',fishing_spot:'原地抛竿 · 手动接管 · 自动收竿',fishing_bazaar_bridge:'H 形巡逻 · 桥角定位 · 玩家避让'};
 function legacy(task:SavedTask){
  const v:Values={};
  for(const [k,o] of Object.entries(task.optionValues||{})){
@@ -74,7 +75,7 @@ export function FishWorkspace(){
    if(!list.length || read('common').sunrise)return;
    const ordered=[inst,...list];
    for(const item of ordered){
-     const pond=item?.selectedTasks.find(t=>['fishing_summit','fishing_ring','fishing_inland_lake'].includes(t.taskName));
+     const pond=item?.selectedTasks.find(t=>['fishing_summit','fishing_summit_right','fishing_ring','fishing_inland_lake'].includes(t.taskName));
      if(!pond)continue;
      const raw={...legacy(pond),...read(pond.id)};
      if(raw.sunrise && raw.sunset){
@@ -85,7 +86,7 @@ export function FishWorkspace(){
    }
  },[all,inst]);
  const g=shared(),s=specific(mode,{...(task?legacy(task):{}),...read(id)});
- const summit=mode==='fishing_summit',spot=mode==='fishing_spot',bridge=mode==='fishing_bazaar_bridge';
+ const summit=mode==='fishing_summit'||mode==='fishing_summit_right',spot=mode==='fishing_spot',bridge=mode==='fishing_bazaar_bridge';
  const position=list.indexOf(inst);
  function move(delta:number){
    const target=list[position+delta];
