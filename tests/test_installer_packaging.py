@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 8151)
-Total output lines: 528
-
 """NSIS structure and packaging integration with an optional compiler smoke test."""
 import hashlib
 import json
@@ -263,7 +260,14 @@ class InstallerPackagingTests(unittest.TestCase):
             executable = root / 'page.exe'
             source = root / 'page.nsi'
             source.write_text('\n'.join([
-  …151 tokens truncated…',
+                'Unicode true', 'SetCompress off', 'CRCCheck off',
+                '!include "MUI2.nsh"', '!include "LogicLib.nsh"',
+                '!include "FileFunc.nsh"', 'Name "MaaPetit directory page test"',
+                f'OutFile "{release.nsis_string(str(executable))}"',
+                'InstallDir "$LOCALAPPDATA\\Programs\\MaaPetit-page-default"',
+                'RequestExecutionLevel user', 'AutoCloseWindow true',
+                '!define MUI_PAGE_CUSTOMFUNCTION_SHOW TypeDirectory', directory_page,
+                '!insertmacro MUI_PAGE_INSTFILES', '!insertmacro MUI_LANGUAGE "English"',
                 'LangString InvalidPath ${LANG_ENGLISH} "Invalid path"', definitions,
                 '!insertmacro DefineNormalizePath ""', '!insertmacro SafeDirectory ""',
                 '!insertmacro DefineInstallDirectoryInput', directory_leave, on_verify,
