@@ -18,11 +18,11 @@
 
 ## 版本说明
 
-当前源码为 **v0.5.2**，最新正式下载版为 **v0.5.1**，面向 Windows x64。基于 [MaaPetit v0.2.6-beta.4](https://github.com/architect9331/MaaPetit/tree/v0.2.6-beta.4)，沿用程序名 `MaaPetit.exe`，停用上游自动更新。
+当前版本为 **v0.5.2**，面向 Windows x64。基于 [MaaPetit v0.2.6-beta.4](https://github.com/architect9331/MaaPetit/tree/v0.2.6-beta.4)，沿用程序名 `MaaPetit.exe`，停用上游自动更新。
 
-[下载 v0.5.1 Windows x64 便携版](https://github.com/Melaviryas/MaaPetit-fish-personal/releases/download/v0.5.1/MaaPetit-fish-personal-v0.5.1-win-x64.zip) · [校验文件](https://github.com/Melaviryas/MaaPetit-fish-personal/releases/download/v0.5.1/SHA256SUMS) · [历史版本与下载](https://github.com/Melaviryas/MaaPetit-fish-personal/releases) · [本地构建与打包](docs/zh-cn/develop/build.md)
+[下载 v0.5.2 Windows x64 便携版](https://github.com/Melaviryas/MaaPetit-fish-personal/releases/download/v0.5.2/MaaPetit-fish-personal-v0.5.2-win-x64.zip) · [校验文件](https://github.com/Melaviryas/MaaPetit-fish-personal/releases/download/v0.5.2/SHA256SUMS) · [历史版本与下载](https://github.com/Melaviryas/MaaPetit-fish-personal/releases) · [本地构建与打包](docs/zh-cn/develop/build.md)
 
-## 最新更新 · v0.5.2（源码更新，未发布便携版）
+## 最新更新 · v0.5.2
 
 - 选择性同步上游 beta.5 / beta.6 的原版钓鱼更新，保留个人版设置和发布流程。
 - 新增右侧单线折返测试方案，经典双侧折返和环岛保留。
