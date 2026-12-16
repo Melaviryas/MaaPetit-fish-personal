@@ -120,10 +120,12 @@ class MarkedStation:
         self.side = 1 if self.side < 0 and not right_only else 0
         self.ready, self.scans, self.attempts, self.nudge = now+.4, 0, 0, False
 
-    def observe_clear(self, present):
+    def observe_clear(self, sign: RouteSign | None):
+        """Re-arm after the station clears the arrival band, not the entire frame."""
         if not self.suppress or self.side:
             return
-        self.clear = 0 if present else self.clear+1
+        station_at_feet = sign is not None and sign.kind == "station" and sign.y >= 400
+        self.clear = 0 if station_at_feet else self.clear+1
         if self.clear >= 4:
             self.suppress = False
 

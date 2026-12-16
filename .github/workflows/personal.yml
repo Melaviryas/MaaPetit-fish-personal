@@ -97,7 +97,13 @@ jobs:
           test -f "$package" && test -f "releases/v${version}.md"
           sha256sum "$package" > SHA256SUMS
           test "$version" = "0.5.3"
-          gh release create "v${version}" --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "MaaPetit-fish-personal v${version} Windows 测试版" --notes-file "releases/v${version}.md" "$package" SHA256SUMS
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/personal-v0.5.3" --jq .object.sha)
+            test "$latest" = "$GITHUB_SHA" || { echo "A newer candidate superseded this build"; exit 0; }
+          fi
+          tag="v${version}"
+          if gh release view "$tag" >/dev/null 2>&1; then tag="v${version}-rc.1"; fi
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "MaaPetit-fish-personal v${version} Windows 测试版（连续定点修正）" --notes-file "releases/v${version}.md" "$package" SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}

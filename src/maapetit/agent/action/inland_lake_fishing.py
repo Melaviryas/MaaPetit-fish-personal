@@ -2081,7 +2081,7 @@ def run_inland_lake_fishing(
                     mark_station.ready = now_t + personal.number("settle",.4,.1,2)
                     previous = None
                 elif not mark_station.side:
-                    mark_station.observe_clear(observed_sign is not None and observed_sign.kind=="station")
+                    mark_station.observe_clear(observed_sign)
                     near = observed_sign is not None and observed_sign.y >= (425 if observed_sign.kind=="station" else 392)
                     current_kind = observed_sign.kind if near and observed_sign is not None else ""
                     if current_kind=="station" and mark_station.suppress:

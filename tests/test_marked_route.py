@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 
-from maapetit.agent.navigation.marked_route import MarkedStation, in_fish_band, marked_view, route_mask
+from maapetit.agent.navigation.marked_route import MarkedStation, RouteSign, in_fish_band, marked_view, route_mask
 
 
 def scene(lines=2, station=(), bars=(), start=110):
@@ -42,10 +42,10 @@ def test_station_trigger_rearmed_only_after_clear_and_side_order():
     s.next_side(14,False)
     assert s.side==0
     for _ in range(12):
-        s.observe_clear(True)
+        s.observe_clear(RouteSign("station",430))
     assert s.suppress
     for _ in range(4):
-        s.observe_clear(False)
+        s.observe_clear(None)
     assert not s.suppress
     s.arrive(20,1,True)
     assert s.side==1 and s.count==2
@@ -57,3 +57,27 @@ def test_search_band_is_fractional():
         assert in_fish_band(height*.21,height)
         assert in_fish_band(height*.73,height)
         assert not in_fish_band(height*.74,height)
+
+
+def test_neighboring_station_in_frame_does_not_keep_previous_station_locked():
+    for lines in (1,2):
+        s=MarkedStation()
+        s.arrive(0,1,True)
+        s.next_side(1,True)
+        for y in range(430,510,10):
+            _,_,sign = marked_view(route_mask(scene(lines,station=(y,y-280))),lines,True)
+            s.observe_clear(sign)
+            if y<=460:
+                assert s.suppress
+        assert not s.suppress
+        _,_,next_sign = marked_view(route_mask(scene(lines,station=(430,))),lines,True)
+        assert next_sign == RouteSign("station",430.)
+        s.arrive(2,1,True)
+        assert s.count==2
+
+
+def test_return_first_station_can_rearm_while_already_visible():
+    s=MarkedStation(suppress=True)
+    for y in (140,160,180,200):
+        s.observe_clear(RouteSign("station",y))
+    assert not s.suppress
