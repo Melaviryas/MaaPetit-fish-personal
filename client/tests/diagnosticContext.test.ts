@@ -87,8 +87,6 @@ const input: ClientConfigSnapshotInput = {
   autoStartConfigured: true,
   activeInstance: { controllerName: 'adb', resourceName: 'Official' },
   instances: [{ controllerName: 'win' }, { controllerName: 'adb' }, { controllerName: 'missing' }],
-  updateChannel: 'beta',
-  autoUpdate: true,
   proxyUrl: 'http://alice:pa55@127.0.0.1:7890',
   tcpCompatMode: true,
   hdrCaptureMode: 'force',
@@ -131,7 +129,6 @@ describe('whitelisted client snapshot', () => {
     expect(snapshot.launchedByAutostart).toBe('false');
     expect(snapshot.quitAfterRun).toBe('true');
     expect(snapshot.autoStartConfigured).toBe('true');
-    expect(snapshot.updateChannel).toBe('beta');
     expect(snapshot.currentLogFile).toBe('2026-12-10-1.log');
     expect(snapshot.fileLoggerStatus).toBe(
       'state=ready writtenLines=12 writtenBatches=2 droppedCount=1 retryCount=3 lastDiagnostic=append:transient#1',

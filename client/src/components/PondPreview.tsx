@@ -4,7 +4,9 @@ import {createPortal} from 'react-dom';
 import {mkdir, readTextFile, writeTextFile, remove} from '@tauri-apps/plugin-fs';
 import {GripHorizontal, X, Pause, Play} from 'lucide-react';
 import {getDebugDir, isTauri, joinPath} from '@/utils/paths';
-import {params} from '@/utils/fishPersonal';
+import {params,nativeModes,runtimeOverrides} from '@/utils/fishPersonal';
+import {useAppStore} from '@/stores/appStore';
+import {generateTaskPipelineOverride} from '@/utils/pipelineOverride';
 import {startFishing, stopPreview, fishingBusy} from '@/services/fishingService';
 
 const colors={ready:'#54ffab',approach:'#ffce4d',skip:'#ff7373'};
@@ -137,7 +139,11 @@ export function PondPreview({id,mode,live,close}:{id:string;mode:string;live:boo
     }
     async function sync(){
       if(disposed||writing)return;
-      const options=params(mode,id);
+      const app=useAppStore.getState();
+      const task=app.instances.flatMap(i=>i.selectedTasks).find(t=>t.id===id);
+      const key=app.projectInterface?.task.find(t=>t.name===mode)?.entry;
+      const options=nativeModes.has(mode)&&app.projectInterface&&task&&key?
+        Object.assign({},...JSON.parse(generateTaskPipelineOverride(task,app.projectInterface)).map((p:any)=>p[key]?.custom_action_param),runtimeOverrides(mode,id)):params(mode,id);
       const freeze=held.current&&!live;
       const value=JSON.stringify({options,freeze});
       if(value===lastOptions&&Date.now()-last<1000)return;

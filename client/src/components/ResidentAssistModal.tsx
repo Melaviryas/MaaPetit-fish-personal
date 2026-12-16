@@ -3,22 +3,17 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import {
-  BookOpen,
-  Bug,
   ChevronsUp,
   ClipboardList,
   Compass,
-  CookingPot,
+  ExternalLink,
   Fish,
+  BookOpen,
   Footprints,
   Gift,
-  Hammer,
-  Hand,
   MessageSquareMore,
-  Music,
   Rabbit,
   RotateCcw,
-  Shell,
   Sparkles,
   Utensils,
   X,
@@ -36,6 +31,7 @@ import {
   type ExplorationFeature,
 } from '@/types/exploration';
 import { SwitchTrack } from './ui/SwitchTrack';
+import { openDocsPage } from '@/utils/docsLinks';
 
 export interface AssistItemMeta {
   key: ExplorationFeature;
@@ -43,24 +39,14 @@ export interface AssistItemMeta {
   icon: LucideIcon;
 }
 
-export type PickupMode = 'tap' | 'hold' | 'step_forward';
-const PICKUP_MODES: readonly PickupMode[] = ['tap', 'hold', 'step_forward'];
-
 export const ASSIST_ITEMS: readonly AssistItemMeta[] = [
   { key: 'AssistDialogue', category: 'explore', icon: MessageSquareMore },
-  { key: 'AssistPickup', category: 'explore', icon: Hand },
   { key: 'AssistAutoJump', category: 'explore', icon: ChevronsUp },
   { key: 'AssistAutoSprint', category: 'explore', icon: Rabbit },
   { key: 'AssistAutoEat', category: 'explore', icon: Utensils },
   { key: 'AssistFishing', category: 'activity', icon: Fish },
-  { key: 'AssistAutoCatch', category: 'activity', icon: Shell },
-  { key: 'AssistAutoBug', category: 'activity', icon: Bug },
   { key: 'AssistHarvestStats', category: 'activity', icon: ClipboardList },
-  { key: 'AssistRhythm', category: 'activity', icon: Music },
-  { key: 'AssistCooking', category: 'activity', icon: CookingPot },
-  { key: 'AssistCrafting', category: 'activity', icon: Hammer },
   { key: 'AssistFootprints', category: 'claim', icon: Footprints },
-  { key: 'AssistEncyclopedia', category: 'claim', icon: BookOpen },
 ];
 
 interface CategoryMeta {
@@ -106,13 +92,8 @@ export function ResidentAssistModal({
   variant = 'modal',
 }: ResidentAssistModalProps) {
   const { t } = useTranslation();
+  const language = useAppStore((state) => state.language);
   const explorationSettings = useAppStore((state) => state.explorationSettings);
-  const pickupModeOption = useAppStore((state) => state.globalOptionValues.AssistPickupMode);
-  const pickupMode: PickupMode =
-    pickupModeOption?.type === 'select' &&
-    (pickupModeOption.caseName === 'hold' || pickupModeOption.caseName === 'step_forward')
-      ? pickupModeOption.caseName
-      : 'tap';
   const { enabled: assistEnabled, status: assistStatus, error: assistError } =
     useExplorationStore();
   const isPage = variant === 'page';
@@ -137,13 +118,6 @@ export function ResidentAssistModal({
 
   if (!open) return null;
 
-  const handleSelectPickupMode = (mode: PickupMode) => {
-    useAppStore.getState().setGlobalOptionValue('AssistPickupMode', {
-      type: 'select',
-      caseName: mode,
-    });
-  };
-
   const handleToggleFeature = (feature: ExplorationFeature, next: boolean) => {
     const store = useAppStore.getState();
     store.setExplorationFeature(feature, next);
@@ -164,7 +138,9 @@ export function ResidentAssistModal({
     }
     const store = useAppStore.getState();
     const hasAny = explorationFeatures.some(({ key }) => !!store.explorationSettings[key]);
-    if (!hasAny) return;
+    if (!hasAny) {
+      handleResetDefaults();
+    }
     setExplorationEnabled(true);
   };
 
@@ -233,9 +209,25 @@ export function ResidentAssistModal({
       </div>
 
       <div className="mp-page-header-right">
-        <button type="button" onClick={handleResetDefaults} className="mp-btn mp-btn-sm">
+        <button
+          type="button"
+          data-testid="resident-assist-docs-link"
+          onClick={() => void openDocsPage('manual/features/resident-assist/', language)}
+          title={t('docs.openTutorialHint', '在文档中心查看对应教程')}
+          className="mp-btn mp-btn-sm mp-header-action"
+        >
+          <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="mp-header-action-label">{t('docs.tutorial', '教程文档')}</span>
+          <ExternalLink className="h-3 w-3 opacity-70 mp-header-action-label" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={handleResetDefaults}
+          title={t('residentAssist.resetDefaults')}
+          className="mp-btn mp-btn-sm mp-header-action"
+        >
           <RotateCcw className="h-3.5 w-3.5" />
-          <span>{t('residentAssist.resetDefaults')}</span>
+          <span className="mp-header-action-label">{t('residentAssist.resetDefaults')}</span>
         </button>
         <button
           type="button"
@@ -250,18 +242,15 @@ export function ResidentAssistModal({
           <kbd className="mp-kbd">{hotkeyLabel}</kbd>
         </span>
         <label
-          className={clsx(
-            'relative flex cursor-pointer items-center gap-2 text-[13px] font-medium text-text-primary whitespace-nowrap',
-            selectedCount === 0 && !assistEnabled && 'opacity-50 cursor-not-allowed',
-          )}
+          className="relative flex cursor-pointer items-center gap-2 text-[13px] font-medium text-text-primary whitespace-nowrap"
           title={t('residentAssist.masterTooltip')}
         >
           <span>{t('residentAssist.masterSwitchLabel')}</span>
           <input
             type="checkbox"
             role="switch"
+            data-testid="resident-assist-master-input"
             className="peer sr-only"
-            disabled={selectedCount === 0 && !assistEnabled}
             checked={assistEnabled}
             onChange={(event) => handleToggleMaster(event.target.checked)}
           />
@@ -528,34 +517,6 @@ export function ResidentAssistModal({
                             >
                               {itemHint}
                             </p>
-                            {item.key === 'AssistPickup' && (
-                              <div
-                                className="mt-2 flex flex-wrap gap-1.5"
-                                onClick={(event) => event.stopPropagation()}
-                              >
-                                {PICKUP_MODES.map((mode) => {
-                                  const active = pickupMode === mode;
-                                  return (
-                                    <button
-                                      key={mode}
-                                      type="button"
-                                      onClick={(event) => {
-                                        event.stopPropagation();
-                                        handleSelectPickupMode(mode);
-                                      }}
-                                      className={clsx(
-                                        'h-6 rounded-full border px-2.5 text-xs font-medium transition-colors',
-                                        active
-                                          ? 'border-[var(--mp-selected-border)] bg-[var(--mp-accent-soft)] text-accent font-semibold'
-                                          : 'border-border bg-bg-canvas text-text-secondary hover:border-accent/40 hover:text-text-primary',
-                                      )}
-                                    >
-                                      {t(`residentAssist.features.AssistPickupModes.${mode}`)}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            )}
                           </div>
                         </div>
                         <div className="shrink-0">

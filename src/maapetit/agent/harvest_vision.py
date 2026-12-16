@@ -1,11 +1,10 @@
-"""Resident passive harvest vision (toast + catch-dialogue OCR) for 《星布谷地》(Petit Planet).
+"""Resident fish recognition (toast + catch-dialogue OCR) for 《星布谷地》(Petit Planet).
 
 Registration-free module safe to import from `daily/exploration.py` and offline tests.
 
 Reuses the proven left-side gain toast detector (`score_catch_toast_frame`,
 `classify_catch_toast_rarity`) and bottom cream dialogue OCR crop from
-`fishing_vision.py`, generalized across all 317 cataloged creatures
-(`fish` / `shore` / `insect`).
+`fishing_vision.py` only for fish.
 """
 from __future__ import annotations
 
@@ -333,7 +332,7 @@ def _is_same_toast_signature(
 
 
 class ResidentHarvestWatcher:
-    """Stateful low-overhead passive watcher for resident fish / shore / insect gains."""
+    """Stateful low-overhead passive watcher for resident fish catches."""
 
     TOAST_RESET_GRACE = 0.35
     BOTTOM_REEMIT_GUARD = 0.45

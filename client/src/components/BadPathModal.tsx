@@ -6,7 +6,7 @@ import { flushFileLogs } from '@/utils/logger';
 
 export type BadPathType = 'root' | 'temp' | 'patch' | 'incomplete';
 
-const RELEASES_URL = 'https://github.com/architect9331/MaaPetit/releases';
+const RELEASES_URL = 'https://github.com/Melaviryas/MaaPetit-fish-personal/releases';
 
 interface BadPathModalProps {
   show: boolean;
@@ -103,10 +103,7 @@ export function BadPathModal({ show, type }: BadPathModalProps) {
               {t('badPath.packageGuideTitle', '请认准正确的文件名：')}
             </p>
             <p className="text-text-secondary">
-              {t('badPath.packageFullLine', '✅ 完整包：MaaPetit-vX.X.X-win-x86_64.zip（首次或重装请下这个）')}
-            </p>
-            <p className="text-text-muted">
-              {t('badPath.packagePatchLine', '❌ 增量包：*-from-v*.patch.zip（仅供软件内自动更新，无需手动下载）')}
+              {t('badPath.packageFullLine', '✅ 完整包：MaaPetit-fish-personal-vX.X.X-win-x64.zip')}
             </p>
           </div>
         ) : !isPackageIssue ? (

@@ -13,7 +13,6 @@ from maapetit.agent.diagnostics import ROOT, diagnostic_image
 from maapetit.agent.file_io import read_json
 from maapetit.agent.game_view import parse_game_frame
 from maapetit.agent.inland_ai import get_inland_segmenter
-from maapetit.agent.inland_ai_v6 import get_inland_segmenter as get_preview_segmenter_v6
 from maapetit.agent.inland_fishing_vision import (
     detect_inland_fish_shadows, filter_castable_inland_fishes, pond_decision, route_rejection,
 )
@@ -119,7 +118,7 @@ def inspect_frame(frame, options):
                "warn_px","turn_px","slow_px","max_shore","max_offset","bank_margin","confidence")
     token = personal._options.set({k:options[k] for k in allowed if k in options})
     try:
-        net = get_preview_segmenter_v6() if options.get("marked_route") or not options.get("summit") else get_inland_segmenter()
+        net = get_inland_segmenter(str(options.get("line_model","v7")))
         seg = net.segment(frame) if net is not None else None
         water = seg.water_mask if seg is not None and seg.water_px >= 2000 else None
         details = {}
@@ -276,11 +275,22 @@ def annotate_run_frame(frame, opts):
 def inspect_scheme(runtime, options) -> bool:
     """A bounded read-only test. No input adapter, counters or statistics."""
     mode = options.get("mode")
-    runtime.log("开始只读测试：检查 3 帧，不移动、不抛竿、不写入渔获。")
-    for index in range(3):
+    runtime.log("开始只读检测：不移动、不抛竿、不写入渔获。")
+    index = 0
+    live = options.get("live_inspect") is True
+    while live or index < 3:
         if runtime.stopped:
             return False
-        frame = runtime.capture()
+        if hasattr(runtime, 'controller'):
+            # Read the capture channel directly: never call foreground activation or input adapters.
+            job = runtime.controller.post_screencap()
+            job.wait()
+            viewport, raw = parse_game_frame(runtime.controller.cached_image if job.succeeded else None,
+                                             runtime.display_profile)
+            frame = viewport.normalize(raw)
+            personal.remember_game_frame(frame)
+        else:
+            frame = runtime.capture()
         if frame is None:
             runtime.log("测试失败：本轮未取得有效游戏画面。")
             return False
@@ -291,8 +301,18 @@ def inspect_scheme(runtime, options) -> bool:
             view = inspect_frame(frame,options)
             info = (f"白线偏移 {view['offset']}px" if view["road"] else "未识别白线")
             info += " · "+("；".join(f"{f['distance']}px {f['reason']}" for f in view["fish"]) or "未发现鱼影")
-        personal.trace(f"只读测试 {index+1}/3 · "+info)
-        if index<2:
-            runtime.sleep(.18)
+        index += 1
+        personal.trace(f"只读检测 {index} · "+info)
+        if live:
+            import base64
+            from maapetit.agent.diagnostics import diagnostic_image
+            image, _ = diagnostic_image(annotate_run_frame(frame,options), full_frame=True)
+            ok, jpg = cv2.imencode(".jpg",cv2.resize(image,(768,432)),[cv2.IMWRITE_JPEG_QUALITY,75])
+            if ok:
+                FOLDER.mkdir(parents=True, exist_ok=True)
+                publish(options["_session"], {"image":base64.b64encode(jpg).decode("ascii")})
+            time.sleep(.25)
+        elif index < 3:
+            time.sleep(.18)
     runtime.log("只读测试完成，识别结果见本轮调试日志。")
     return True

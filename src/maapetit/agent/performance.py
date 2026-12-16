@@ -1,6 +1,8 @@
 """Bounded operation timings, written once per custom action (no screenshots)."""
 from __future__ import annotations
 
+from maapetit.agent.runtime_paths import data_directory
+
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime
@@ -21,6 +23,7 @@ class Performance:
         self.cpu_started = time.process_time()
         self.filename = datetime.now().strftime("%Y%m%d-%H%M%S-%f")+"-"+uuid4().hex[:8]+".json"
         self.stages, self.counters = {}, {}
+        self.outcome_details: dict[str, object] = {}
         self.succeeded = None
         self.last_saved = self.started
 
@@ -53,6 +56,7 @@ class Performance:
                 "elapsed_ms": round((time.perf_counter()-self.started)*1000, 3),
                 "agent_cpu_ms": round((time.process_time()-self.cpu_started)*1000, 3),
                 "stages": stages, "counters": dict(self.counters),
+                "outcome_details": dict(self.outcome_details),
                 "note": "Stages can overlap; p95_upper_ms is a histogram estimate. "
                         "agent_cpu_ms covers this Agent process only; capture includes overlap_idle when prefetched."}
 
@@ -67,6 +71,19 @@ class Performance:
         finally:
             # An unwritable log directory must not cause a retry every frame.
             self.last_saved = time.perf_counter()
+
+
+def record_task_metrics(**details: object) -> None:
+    """Attach fishing counters and stop details to the active local profile only."""
+    profile = _ACTIVE.get()
+    if profile is not None:
+        profile.outcome_details.update(details)
+
+
+def record_operation_ms(operation: str, elapsed_ms: float) -> None:
+    profile = _ACTIVE.get()
+    if profile is not None:
+        profile.record(operation, elapsed_ms / 1000.0)
 
 
 def count(name, amount=1):
@@ -95,7 +112,7 @@ def action_profile(action):
         return
     from maapetit.paths import app_root
 
-    profile = Performance(action, app_root() / "logs/performance")
+    profile = Performance(action, data_directory(app_root()) / "logs/performance")
     token = _ACTIVE.set(profile)
     try:
         yield profile

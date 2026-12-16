@@ -16,7 +16,6 @@ export {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const BUDGET_TRIM_COOLDOWN_MS = 10 * 60 * 1000;
 let cleaningLogs = false;
-let cleaningCache = false;
 let lastBudgetTrimAt = 0;
 
 export interface StorageUsageReport {
@@ -105,40 +104,5 @@ export async function trimLogBudgets() {
     loggers.app.warn('日志容量上限裁剪失败:', error);
   } finally {
     cleaningLogs = false;
-  }
-}
-
-/**
- * 定期清理 `cache/` 下的孤立更新包、过期临时下载文件与旧 ETag 缓存。
- * 传入待安装更新包路径以保护尚未安装的更新。
- */
-export async function cleanupOrphanCache(pendingUpdatePath?: string | null) {
-  const state = useAppStore.getState();
-  const now = Date.now();
-  const elapsed = now - state.lastCacheCleanupAt;
-  if (
-    cleaningCache ||
-    (elapsed >= 0 && elapsed < DAY_MS) ||
-    state.downloadStatus === 'downloading' ||
-    state.installStatus === 'installing'
-  ) {
-    return;
-  }
-  cleaningCache = true;
-  try {
-    const result = await invoke<CacheCleanupResult>('cleanup_cache_artifacts', {
-      pendingUpdatePath: pendingUpdatePath || null,
-      forceManual: false,
-    });
-    state.setLastCacheCleanupAt(now);
-    if (result.deletedFiles > 0) {
-      loggers.app.info(
-        `孤立缓存清理完成：删除 ${result.deletedFiles} 个文件，释放 ${formatStorageBytes(result.freedBytes)}`,
-      );
-    }
-  } catch (error) {
-    loggers.app.warn('孤立缓存清理失败:', error);
-  } finally {
-    cleaningCache = false;
   }
 }

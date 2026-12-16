@@ -10,17 +10,10 @@ from unittest.mock import patch
 import cv2
 import numpy as np
 
+from maapetit.agent.game_view import GameViewport, hud_x, panel_x
 from maapetit.agent.claim_assist import (
+    _get_badge_matcher,
     CollectionAssistVision,
-    ENCYCLOPEDIA_CAPSULE_ROI,
-    ENCYCLOPEDIA_HEADER_ROI,
-    ENCYCLOPEDIA_MAIN_BADGE_ROI,
-    ENCYCLOPEDIA_MILESTONE_BAR_ROI,
-    ENCYCLOPEDIA_RETURN_PT,
-    ENCYCLOPEDIA_SCROLL_POST_DELAY,
-    ENCYCLOPEDIA_SCROLL_PT,
-    ENCYCLOPEDIA_SCROLL_WHEEL_DELTA,
-    ENCYCLOPEDIA_SCROLL_WHEEL_STEPS,
     FOOTPRINTS_CARDS_ROI,
     FOOTPRINTS_HEADER_KEYWORDS,
     FOOTPRINTS_HEADER_ROI,
@@ -34,18 +27,11 @@ from maapetit.agent.claim_assist import (
     FOOTPRINTS_SCROLL_WHEEL_STEPS,
     FOOTPRINTS_SIDEBAR_ROI,
     REWARD_POPUP_PROMPT_ROI,
-    claim_encyclopedia_category_page,
-    claim_encyclopedia_collection_value_page,
     claim_footprints_current_page,
-    encyclopedia_main_target,
-    find_encyclopedia_group_gifts,
     find_gift_badges_roi,
-    is_encyclopedia_main_header,
-    is_encyclopedia_value_header,
 )
 from maapetit.agent.navigation.controller import scroll_controller, swipe_controller
 from maapetit.agent.scheduling import PeriodicSchedule
-from maapetit.agent.tongs_vision import BugNetVision, TongsVision, extract_yellow_catch_candidates
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -83,73 +69,49 @@ class TestResidentAssistSchedulingAndPerf(unittest.TestCase):
         self.assertAlmostEqual(sched.next_check["fast"], 0.20, places=6)
         self.assertAlmostEqual(sched.next_check["med"], 0.20, places=6)
 
-    def test_shared_yellow_candidates_detect_tongs_and_bug_net(self) -> None:
-        tongs = TongsVision()
-        bug = BugNetVision()
-        if not tongs.ready or not bug.ready:
-            self.skipTest("tongs/bug templates missing")
-
-        # Dark blue frame -> zero yellow candidates -> zero masked matchTemplate work.
-        blank = np.full((720, 1280, 3), (90, 50, 20), dtype=np.uint8)
-        self.assertEqual(extract_yellow_catch_candidates(blank), [])
-        self.assertIsNone(tongs.detect(blank, candidates=[]))
-        self.assertIsNone(bug.detect(blank, candidates=[]))
-
-        # Paste real tongs catch icon inside CATCH_SEARCH_ROI.
-        tpl_dir = ROOT / "resource" / "image" / "exploration"
-        tongs_rgba = cv2.imdecode(
-            np.fromfile(str(tpl_dir / "tongs_catch_icon.png"), dtype=np.uint8),
-            cv2.IMREAD_UNCHANGED,
-        )
-        frame = np.full((720, 1280, 3), (110, 90, 75), dtype=np.uint8)
-        _paste_rgba(frame, tongs_rgba, 620, 280)
-        cands = extract_yellow_catch_candidates(frame)
-        self.assertTrue(len(cands) >= 1)
-        hit = tongs.detect(frame, candidates=cands)
-        self.assertIsNotNone(hit)
-        assert hit is not None
-        self.assertGreaterEqual(hit.icon_score, 0.82)
-        # Cross-tool icon must stay rejected.
-        self.assertIsNone(bug.detect(frame, candidates=cands))
 
 
 class TestResidentCollectionClaimAssist(unittest.TestCase):
+    def test_badge_detection_uses_current_horizontal_scale(self):
+        from maapetit.agent.vision import anisotropic_scale
+
+        tpl = cv2.imdecode(
+            np.fromfile(str(ROOT / "resource" / "image" / "ui" / "gift_badge.png"), np.uint8),
+            cv2.IMREAD_COLOR,
+        )
+        self.assertIsNotNone(tpl)
+        scale = 0.5
+        squeezed = anisotropic_scale(tpl, scale_x=scale)
+        frame = np.full((720, 1280, 3), (232, 244, 245), dtype=np.uint8)
+        x, y = 200, 100
+        frame[y:y + squeezed.shape[0], x:x + squeezed.shape[1]] = squeezed
+        roi = (180, 80, 80, 60)
+        self.assertEqual(find_gift_badges_roi(frame, tpl, roi, threshold=0.72), [])
+        hits = find_gift_badges_roi(
+            frame, tpl, roi, threshold=0.72, horizontal_scale=scale,
+        )
+        self.assertEqual(len(hits), 1)
+        self.assertAlmostEqual(hits[0][0], x + squeezed.shape[1] / 2, delta=3)
+        self.assertAlmostEqual(hits[0][1], y + squeezed.shape[0] / 2, delta=3)
+
+    def test_badge_matcher_is_cached_per_horizontal_scale_and_stays_small(self):
+        tpl = cv2.imdecode(
+            np.fromfile(str(ROOT / "resource" / "image" / "ui" / "gift_badge.png"), np.uint8),
+            cv2.IMREAD_COLOR,
+        )
+        self.assertIsNotNone(tpl)
+        normal = _get_badge_matcher(tpl, 1.0)
+        ultrawide = _get_badge_matcher(tpl, 0.744)
+        self.assertIs(normal, _get_badge_matcher(tpl, 1.0))
+        self.assertIs(ultrawide, _get_badge_matcher(tpl, 0.744))
+        self.assertIsNot(normal, ultrawide)
+        # The old fixed ladder built 11 cores and 40 variants for every scale.
+        self.assertLessEqual(len(ultrawide[0]), 6)
+        self.assertLessEqual(len(ultrawide[1]), 24)
     @classmethod
     def setUpClass(cls) -> None:
         cls.vision = CollectionAssistVision()
 
-    def test_gift_badge_pre_screen_for_footprints_and_encyclopedia(self) -> None:
-        if not self.vision.ready:
-            self.skipTest("gift_badge template missing")
-        tpl = self.vision.badge_template
-        assert tpl is not None
-        th, tw = tpl.shape[:2]
-
-        # Blank frame: zero cues.
-        blank = np.full((720, 1280, 3), (60, 70, 80), dtype=np.uint8)
-        badges_blank = self.vision.scan_gift_badges(blank)
-        self.assertEqual(badges_blank, [])
-        self.assertFalse(self.vision.has_footprints_cue(blank, badges=badges_blank))
-        self.assertFalse(self.vision.has_encyclopedia_cue(blank, badges=badges_blank))
-
-        # Paste gift badge into Footprints sidebar ROI.
-        fp_frame = blank.copy()
-        sx, sy = FOOTPRINTS_SIDEBAR_ROI[0] + 20, FOOTPRINTS_SIDEBAR_ROI[1] + 50
-        fp_frame[sy : sy + th, sx : sx + tw] = tpl
-        fp_badges = self.vision.scan_gift_badges(fp_frame)
-        self.assertTrue(len(fp_badges) >= 1)
-        self.assertTrue(self.vision.has_footprints_cue(fp_frame, badges=fp_badges))
-
-        # Paste gift badge near Encyclopedia "植物" (584, 238) top-right corner.
-        enc_frame = blank.copy()
-        ex, ey = 615, 200
-        enc_frame[ey : ey + th, ex : ex + tw] = tpl
-        enc_badges = self.vision.scan_gift_badges(enc_frame)
-        self.assertTrue(len(enc_badges) >= 1)
-        self.assertTrue(self.vision.has_encyclopedia_cue(enc_frame, badges=enc_badges))
-        name, tx, ty = encyclopedia_main_target(ex + tw // 2, ey + th // 2)
-        self.assertEqual(name, "植物")
-        self.assertEqual((tx, ty), (584, 238))
 
     def test_resident_footprints_claims_visible_cards_without_closing_page(self) -> None:
         blank = np.full((720, 1280, 3), (50, 50, 50), dtype=np.uint8)
@@ -191,763 +153,16 @@ class TestResidentCollectionClaimAssist(unittest.TestCase):
         # Never clicked the top-right close X (1222, 40).
         self.assertNotIn((1222, 40), clicks)
 
-    def test_resident_encyclopedia_category_stays_on_page(self) -> None:
-        if not self.vision.ready:
-            self.skipTest("gift_badge template missing")
-        tpl = self.vision.badge_template
-        assert tpl is not None
-        th, tw = tpl.shape[:2]
 
-        # Build an expanded milestone bar frame with 1 orange gift badge on the bar.
-        frame_with_badge = np.full((720, 1280, 3), (40, 45, 50), dtype=np.uint8)
-        bx, by = 520, 628
-        frame_with_badge[by : by + th, bx : bx + tw] = tpl
-        frame_clean = np.full((720, 1280, 3), (40, 45, 50), dtype=np.uint8)
 
-        clicks: list[tuple[int, int]] = []
-        claimed_flag = [False]
 
-        class _FakeRuntime:
-            stopped = False
 
-            def find_text(self, keywords, *, roi=None, frame=None, exact=False):
-                del keywords, roi, frame, exact
-                return None
 
-        def _capture():
-            return frame_clean if claimed_flag[0] else frame_with_badge
 
-        def _click(x: int, y: int, _delay: float) -> bool:
-            clicks.append((x, y))
-            if 480 <= x <= 530 and 630 <= y <= 680:
-                claimed_flag[0] = True
-            return True
 
-        got = claim_encyclopedia_category_page(
-            _FakeRuntime(),
-            tpl,
-            return_to_main=False,
-            capture_fn=_capture,
-            click_fn=_click,
-            swipe_fn=lambda *_a: True,
-            is_stopped=lambda: False,
-        )
-        self.assertEqual(got, 1)
-        # Must NOT click top-right return arrow when running in category resident mode.
-        self.assertNotIn(ENCYCLOPEDIA_RETURN_PT, clicks)
 
-    def test_encyclopedia_skips_unbadged_capsule_and_switches_directly_to_badged_second_tab(self) -> None:
-        if not self.vision.ready:
-            self.skipTest("gift_badge template missing")
-        tpl = self.vision.badge_template
-        assert tpl is not None
-        th, tw = tpl.shape[:2]
 
-        # Tab 1 active (no badge on bottom-left capsule, bright light cream page -> bar collapsed),
-        # Tab 2 carries an orange gift badge in ENCYCLOPEDIA_TOP_PILL_ROI.
-        tab1_frame = np.full((720, 1280, 3), (225, 240, 235), dtype=np.uint8)
-        tab2_bx, tab2_by = 650, 16
-        tab1_frame[tab2_by : tab2_by + th, tab2_bx : tab2_bx + tw] = tpl
 
-        # Tab 2 after clicking: bottom-left capsule carries an orange gift badge.
-        tab2_collapsed = np.full((720, 1280, 3), (225, 240, 235), dtype=np.uint8)
-        cap_bx, cap_by = 250, 620
-        tab2_collapsed[cap_by : cap_by + th, cap_bx : cap_bx + tw] = tpl
-
-        # Tab 2 after expanding bottom bar (dark brown strip at y=640..688, x=380..1160) with 1 milestone badge.
-        tab2_expanded = np.full((720, 1280, 3), (225, 240, 235), dtype=np.uint8)
-        tab2_expanded[640:688, 380:1160] = (35, 45, 55)
-        bar_bx, bar_by = 520, 628
-        tab2_expanded[bar_by : bar_by + th, bar_bx : bar_bx + tw] = tpl
-
-        # Tab 2 after claiming milestone: expanded dark bar, zero badges remaining.
-        tab2_done = np.full((720, 1280, 3), (225, 240, 235), dtype=np.uint8)
-        tab2_done[640:688, 380:1160] = (35, 45, 55)
-
-        stage = ["tab1"]
-        clicks: list[tuple[int, int]] = []
-
-        class _FakeRuntime:
-            stopped = False
-
-            def find_text(self, keywords, *, roi=None, frame=None, exact=False):
-                del frame, exact
-                if keywords == "收集度":
-                    return SimpleNamespace(text="水生生物收集度", box=(90, 635, 160, 40))
-                return None
-
-        def _capture():
-            return {
-                "tab1": tab1_frame,
-                "tab2_collapsed": tab2_collapsed,
-                "tab2_expanded": tab2_expanded,
-                "tab2_done": tab2_done,
-            }[stage[0]]
-
-        def _click(x: int, y: int, _delay: float) -> bool:
-            clicks.append((x, y))
-            if stage[0] == "tab1" and 620 <= x <= 670 and 30 <= y <= 65:
-                stage[0] = "tab2_collapsed"
-            elif stage[0] == "tab2_collapsed" and 140 <= x <= 220 and 630 <= y <= 680:
-                stage[0] = "tab2_expanded"
-            elif stage[0] == "tab2_expanded" and 480 <= x <= 530 and 630 <= y <= 680:
-                stage[0] = "tab2_done"
-            return True
-
-        got = claim_encyclopedia_category_page(
-            _FakeRuntime(),
-            tpl,
-            return_to_main=False,
-            capture_fn=_capture,
-            click_fn=_click,
-            swipe_fn=lambda *_a: True,
-            is_stopped=lambda: False,
-        )
-        self.assertEqual(got, 1)
-        # First click MUST switch straight to Tab 2 without needlessly expanding Tab 1's empty capsule.
-        self.assertEqual(len(clicks), 3)
-        self.assertTrue(620 <= clicks[0][0] <= 670 and 30 <= clicks[0][1] <= 65, f"unexpected first click: {clicks}")
-        self.assertEqual(clicks[1], (180, 656))
-        self.assertTrue(480 <= clicks[2][0] <= 530 and 630 <= clicks[2][1] <= 680)
-
-    def test_collection_value_page_distinguishes_header_skips_claimed_and_returns_to_main(self) -> None:
-        blank = np.full((720, 1280, 3), (200, 180, 110), dtype=np.uint8)
-        state = ["value_claimable"]
-        clicks: list[tuple[int, int]] = []
-
-        class _FakeRuntime:
-            stopped = False
-
-            def find_text(self, keywords, *, roi=None, frame=None, exact=False):
-                del frame
-                if roi == ENCYCLOPEDIA_HEADER_ROI:
-                    text = "万象收藏" if state[0] == "main" else "万象收藏值"
-                    kws = (keywords,) if isinstance(keywords, str) else keywords
-                    for kw in kws:
-                        if (text == kw) if exact else (kw in text):
-                            return SimpleNamespace(text=text, box=(70, 22, 130, 32))
-                    return None
-                if state[0] == "value_claimable":
-                    # One claimable button ("领取") alongside already-claimed ("已领取").
-                    if isinstance(keywords, tuple) and "领取" in keywords:
-                        return SimpleNamespace(text="领取", box=(590, 540, 100, 44))
-                elif state[0] == "value_done":
-                    # Only "已领取" remains -> exact=True must NOT match!
-                    if not exact and isinstance(keywords, tuple) and "领取" in keywords:
-                        return SimpleNamespace(text="已领取", box=(590, 540, 100, 44))
-                return None
-
-        rt = _FakeRuntime()
-        self.assertFalse(is_encyclopedia_main_header(rt, blank))
-        self.assertTrue(is_encyclopedia_value_header(rt, blank))
-
-        def _click(x: int, y: int, _delay: float) -> bool:
-            clicks.append((x, y))
-            if state[0] == "value_claimable" and 590 <= x <= 690 and 540 <= y <= 584:
-                state[0] = "value_done"
-            elif state[0] == "value_done" and (x, y) == ENCYCLOPEDIA_RETURN_PT:
-                state[0] = "main"
-            return True
-
-        got = claim_encyclopedia_collection_value_page(
-            rt,
-            None,
-            return_to_main=True,
-            capture_fn=lambda: blank,
-            click_fn=_click,
-            is_stopped=lambda: False,
-        )
-        self.assertEqual(got, 1)
-        self.assertEqual(state[0], "main")
-        self.assertEqual(clicks[-1], ENCYCLOPEDIA_RETURN_PT)
-        self.assertTrue(is_encyclopedia_main_header(rt, blank))
-
-    def test_collection_value_page_waits_through_new_record_tally_and_clicks_confirm(self) -> None:
-        from maapetit.agent.claim_assist import (
-            ENCYCLOPEDIA_SETTLE_CONFIRM_ROI,
-            ENCYCLOPEDIA_SETTLE_TEXT_ROI,
-            REWARD_POPUP_PROMPT_ROI,
-        )
-
-        # Build localized progress-bar animation frames (bar at y=155..180 filling across screen)
-        # so full-frame mean diff stays < 1.0 while localized pixel change detects animation.
-        base_settle = np.full((720, 1280, 3), (225, 240, 238), dtype=np.uint8)
-        base_settle[0:160, :] = (15, 138, 200)
-        anim_frames = []
-        for bar_x in (200, 340, 500, 680, 860):
-            f = base_settle.copy()
-            f[155:180, 120:bar_x] = (60, 225, 155)
-            anim_frames.append(f)
-
-        # Timeline:
-        # 0-1: intro splash ("有64条新的万象记录" / "其中包含14条稀有记录")
-        # 2-6: progress bar filling animation (no "确认" yet)
-        # 7: settlement breakdown ready with bottom-right "确认" button
-        # 8: slide-in transition ("得心应手的记录员", before "万象收藏值" settles)
-        # 9: "万象收藏值" milestone page with claimable "领取"
-        # 10: reward popup ("点击屏幕继续")
-        # 11: "万象收藏值" page with only "已领取" left
-        # 12: returned to "万象收藏" main desk
-        stage = ["splash_0"]
-        clock = [0.0]
-        clicks: list[tuple[int, int]] = []
-        logs: list[str] = []
-
-        def _capture():
-            st = stage[0]
-            if st == "splash_0":
-                return base_settle
-            if st == "splash_1":
-                return base_settle
-            if st.startswith("anim_"):
-                idx = int(st.split("_")[1])
-                return anim_frames[idx]
-            return anim_frames[-1]
-
-        def _sleep(sec: float) -> bool:
-            clock[0] += max(0.0, float(sec))
-            transitions = {
-                "splash_0": "splash_1",
-                "splash_1": "anim_0",
-                "anim_0": "anim_1",
-                "anim_1": "anim_2",
-                "anim_2": "anim_3",
-                "anim_3": "anim_4",
-                "anim_4": "confirm",
-                "slide_in": "value_claimable",
-            }
-            if stage[0] in transitions:
-                stage[0] = transitions[stage[0]]
-            return True
-
-        class _FakeRuntime:
-            stopped = False
-
-            def log(self, msg: str, **_kw):
-                logs.append(msg)
-
-            def find_text(self, keywords, *, roi=None, frame=None, exact=False):
-                del frame
-                kws = (keywords,) if isinstance(keywords, str) else tuple(keywords)
-                st = stage[0]
-                if roi == ENCYCLOPEDIA_HEADER_ROI:
-                    if st == "main":
-                        text = "万象收藏"
-                    elif st in ("value_claimable", "value_done"):
-                        text = "万象收藏值"
-                    elif st == "slide_in":
-                        text = "得心应手的记录员"
-                    else:
-                        return None
-                    for kw in kws:
-                        if (text == kw) if exact else (kw in text):
-                            return SimpleNamespace(text=text, box=(72, 29, 107, 23))
-                    return None
-                if roi == ENCYCLOPEDIA_SETTLE_CONFIRM_ROI and st == "confirm":
-                    if "确认" in kws:
-                        return SimpleNamespace(text="确认", box=(1010, 650, 52, 26))
-                    return None
-                if roi == ENCYCLOPEDIA_SETTLE_TEXT_ROI and st in ("splash_0", "splash_1"):
-                    for kw in kws:
-                        if kw in "有64条新的万象记录":
-                            return SimpleNamespace(text="有64条新的万象记录", box=(433, 256, 411, 42))
-                    return None
-                if roi == REWARD_POPUP_PROMPT_ROI and st == "reward_popup":
-                    for kw in kws:
-                        if kw in "点击屏幕继续":
-                            return SimpleNamespace(text="点击屏幕继续", box=(588, 647, 102, 22))
-                    return None
-                if st == "value_claimable" and "领取" in kws:
-                    return SimpleNamespace(text="领取", box=(926, 543, 50, 30))
-                if st == "value_done" and not exact and "领取" in kws:
-                    return SimpleNamespace(text="已领取", box=(915, 543, 71, 28))
-                return None
-
-        def _click(x: int, y: int, delay: float) -> bool:
-            clock[0] += max(0.0, float(delay))
-            clicks.append((x, y))
-            st = stage[0]
-            if st == "confirm" and 930 <= x <= 1140 and 635 <= y <= 690:
-                stage[0] = "slide_in"
-            elif st == "value_claimable" and 920 <= x <= 985 and 540 <= y <= 580:
-                stage[0] = "reward_popup"
-            elif st == "reward_popup":
-                stage[0] = "value_done"
-            elif st == "value_done" and (x, y) == ENCYCLOPEDIA_RETURN_PT:
-                stage[0] = "main"
-            return True
-
-        got = claim_encyclopedia_collection_value_page(
-            _FakeRuntime(),
-            None,
-            return_to_main=True,
-            capture_fn=_capture,
-            click_fn=_click,
-            sleep_fn=_sleep,
-            now_fn=lambda: clock[0],
-            is_stopped=lambda: False,
-        )
-        self.assertEqual(got, 1)
-        self.assertEqual(stage[0], "main")
-        # Must click confirm first, then claim, then dismiss reward popup, then return (never return early!).
-        self.assertEqual(clicks[0], (1036, 663))
-        self.assertEqual(clicks[1], (951, 558))
-        self.assertEqual(clicks[2], (640, 675))
-        self.assertEqual(clicks[3], ENCYCLOPEDIA_RETURN_PT)
-        self.assertEqual(len(clicks), 4)
-        self.assertTrue(any("确认" in msg for msg in logs))
-
-    def test_collection_value_settle_confirm_right_anchored_on_ultrawide_and_exits_quiet_screen(self) -> None:
-        # 21:9 normalized frame (1680x720): bottom-right confirm pill shifts right by +400px.
-        wide = np.full((720, 1680, 3), (225, 240, 238), dtype=np.uint8)
-        state = ["confirm"]
-        clock = [0.0]
-        clicks: list[tuple[int, int]] = []
-
-        class _WideRuntime:
-            stopped = False
-
-            def find_text(self, keywords, *, roi=None, frame=None, exact=False):
-                del frame, exact
-                kws = (keywords,) if isinstance(keywords, str) else tuple(keywords)
-                if state[0] == "confirm" and "确认" in kws and roi is not None:
-                    # Right-anchored ROI on 1680px width starts at x=1260 (1680 - 60 - 360).
-                    if roi[0] == 1260 and roi[2] == 360:
-                        return SimpleNamespace(text="确认", box=(1410, 650, 52, 26))
-                if state[0] == "value_done" and roi == ENCYCLOPEDIA_HEADER_ROI and "万象收藏" in kws:
-                    return SimpleNamespace(text="万象收藏值", box=(72, 29, 107, 23))
-                return None
-
-        def _click(x: int, y: int, delay: float) -> bool:
-            clock[0] += delay
-            clicks.append((x, y))
-            if state[0] == "confirm" and x == 1436 and y == 663:
-                state[0] = "value_done"
-            return True
-
-        got = claim_encyclopedia_collection_value_page(
-            _WideRuntime(),
-            None,
-            return_to_main=False,
-            capture_fn=lambda: wide,
-            click_fn=_click,
-            sleep_fn=lambda s: (clock.__setitem__(0, clock[0] + s), True)[1],
-            now_fn=lambda: clock[0],
-            is_stopped=lambda: False,
-        )
-        self.assertEqual(got, 0)
-        self.assertEqual(clicks, [(1436, 663)])
-
-        # Static unrecognized screen (no header, no splash, no confirm): exits promptly without hanging.
-        static_clock = [0.0]
-
-        class _EmptyRuntime:
-            stopped = False
-
-            def find_text(self, *_a, **_kw):
-                return None
-
-        got_empty = claim_encyclopedia_collection_value_page(
-            _EmptyRuntime(),
-            None,
-            return_to_main=False,
-            capture_fn=lambda: wide,
-            click_fn=lambda *_a: True,
-            sleep_fn=lambda s: (static_clock.__setitem__(0, static_clock[0] + s), True)[1],
-            now_fn=lambda: static_clock[0],
-            is_stopped=lambda: False,
-        )
-        self.assertEqual(got_empty, 0)
-        self.assertLessEqual(static_clock[0], 2.5)
-
-    def test_collection_value_page_advances_animated_splash_skips_record_card_with_esc_and_claims_multiple_milestones(
-        self,
-    ) -> None:
-        from maapetit.agent.claim_assist import (
-            ENCYCLOPEDIA_SETTLE_CARD_ROI,
-            ENCYCLOPEDIA_SETTLE_SKIP_ROI,
-            ENCYCLOPEDIA_SETTLE_TEXT_ROI,
-            REWARD_POPUP_PROMPT_ROI,
-        )
-
-        # Simulate p1 with continuously glowing bottom particles (>300 changed pixels every poll),
-        # which previously kept _frame_animating True forever and blocked clicking until 15s timeout.
-        splash_a = np.full((720, 1280, 3), (60, 180, 220), dtype=np.uint8)
-        splash_b = splash_a.copy()
-        splash_b[520:640, 580:700] = (180, 245, 255)
-        card_frame = np.full((720, 1280, 3), (75, 195, 230), dtype=np.uint8)
-        value_frame = np.full((720, 1280, 3), (85, 200, 235), dtype=np.uint8)
-
-        stage = ["p1"]
-        splash_tick = [0]
-        clock = [0.0]
-        clicks: list[tuple[int, int]] = []
-        keys: list[int] = []
-        logs: list[str] = []
-
-        def _capture():
-            st = stage[0]
-            if st == "p1":
-                splash_tick[0] += 1
-                return splash_a if splash_tick[0] % 2 == 1 else splash_b
-            if st == "p2":
-                return card_frame
-            return value_frame
-
-        def _sleep(sec: float) -> bool:
-            clock[0] += max(0.0, float(sec))
-            if stage[0] == "p3_sliding":
-                stage[0] = "p3_claim_2"
-            return True
-
-        class _FlowRuntime:
-            stopped = False
-
-            def log(self, msg: str, **_kw):
-                logs.append(msg)
-
-            def find_text(self, keywords, *, roi=None, frame=None, exact=False):
-                del frame
-                kws = (keywords,) if isinstance(keywords, str) else tuple(keywords)
-                st = stage[0]
-                if roi == ENCYCLOPEDIA_HEADER_ROI:
-                    if st == "p4_main":
-                        text = "万象收藏"
-                    elif st in ("p3_claim_1", "p3_sliding", "p3_claim_2", "p3_done"):
-                        text = "万象收藏值"
-                    else:
-                        return None
-                    for kw in kws:
-                        if (text == kw) if exact else (kw in text):
-                            return SimpleNamespace(text=text, box=(68, 21, 113, 27))
-                    return None
-                if roi == ENCYCLOPEDIA_SETTLE_TEXT_ROI and st == "p1":
-                    for kw in kws:
-                        if kw in "有79条新的万象记录":
-                            return SimpleNamespace(text="有79条新的万象记录", box=(430, 262, 416, 45))
-                    return None
-                if roi == ENCYCLOPEDIA_SETTLE_SKIP_ROI and st == "p2":
-                    for kw in kws:
-                        if kw in "跳过":
-                            return SimpleNamespace(text="跳过", box=(1177, 22, 75, 24))
-                    return None
-                if roi == ENCYCLOPEDIA_SETTLE_CARD_ROI and st == "p2":
-                    for kw in kws:
-                        if kw in "总计收藏值":
-                            return SimpleNamespace(text="总计收藏值", box=(637, 401, 133, 31))
-                    return None
-                if roi == REWARD_POPUP_PROMPT_ROI and st in ("reward_1", "reward_2"):
-                    for kw in kws:
-                        if kw in "点击屏幕继续":
-                            return SimpleNamespace(text="点击屏幕继续", box=(588, 647, 102, 22))
-                    return None
-                if st in ("p3_claim_1", "p3_claim_2") and "领取" in kws and exact:
-                    return SimpleNamespace(text="领取", box=(605, 524, 70, 27))
-                if st == "p3_done" and "领取" in kws and not exact:
-                    return SimpleNamespace(text="已领取", box=(277, 524, 71, 27))
-                return None
-
-        def _click(x: int, y: int, delay: float) -> bool:
-            clock[0] += max(0.0, float(delay))
-            clicks.append((x, y))
-            st = stage[0]
-            if st == "p1":
-                stage[0] = "p2"
-            elif st == "p3_claim_1" and 590 <= x <= 690 and 515 <= y <= 560:
-                stage[0] = "reward_1"
-            elif st == "reward_1":
-                stage[0] = "p3_sliding"
-            elif st == "p3_claim_2" and 590 <= x <= 690 and 515 <= y <= 560:
-                stage[0] = "reward_2"
-            elif st == "reward_2":
-                stage[0] = "p3_done"
-            return True
-
-        def _press_key(code: int, delay: float) -> bool:
-            clock[0] += max(0.0, float(delay))
-            keys.append(code)
-            if code == 27 and stage[0] == "p2":
-                stage[0] = "p3_claim_1"
-            elif code == 27 and stage[0] == "p3_done":
-                stage[0] = "p4_main"
-            return True
-
-        got = claim_encyclopedia_collection_value_page(
-            _FlowRuntime(),
-            None,
-            return_to_main=True,
-            capture_fn=_capture,
-            click_fn=_click,
-            press_key_fn=_press_key,
-            sleep_fn=_sleep,
-            now_fn=lambda: clock[0],
-            is_stopped=lambda: False,
-        )
-        self.assertEqual(got, 2)
-        self.assertEqual(stage[0], "p4_main")
-        self.assertEqual(keys, [27, 27])
-        # p1 advance click + 2 centered claims + 2 reward dismissals
-        self.assertEqual(clicks[0], (640, 660))
-        self.assertEqual(clicks[1], (640, 537))
-        self.assertEqual(clicks[2], (640, 675))
-        self.assertEqual(clicks[3], (640, 537))
-        self.assertEqual(clicks[4], (640, 675))
-        self.assertLess(clock[0], 8.0)
-        self.assertTrue(any("Esc" in msg for msg in logs))
-
-    def test_collection_value_page_skips_record_card_via_click_fallback_and_ultrawide_return(self) -> None:
-        # 21:9 normalized frame (1680x720) without key-input callback:
-        # 1st card exposes OCR "跳过" at right-anchored ROI; 2nd card exposes only "总计收藏值"
-        # and clicks right-anchored skip fallback; return clicks right-anchored close X.
-        wide = np.full((720, 1680, 3), (85, 200, 235), dtype=np.uint8)
-        stage = ["card_with_skip"]
-        clock = [0.0]
-        clicks: list[tuple[int, int]] = []
-
-        class _WideCardRuntime:
-            stopped = False
-
-            def find_text(self, keywords, *, roi=None, frame=None, exact=False):
-                del frame, exact
-                kws = (keywords,) if isinstance(keywords, str) else tuple(keywords)
-                st = stage[0]
-                if roi == ENCYCLOPEDIA_HEADER_ROI:
-                    if st == "value_done":
-                        return SimpleNamespace(text="万象收藏值", box=(68, 21, 113, 27))
-                    if st == "main":
-                        return SimpleNamespace(text="万象收藏", box=(60, 23, 89, 23))
-                    return None
-                if st == "card_with_skip" and "跳过" in kws and roi == (1480, 0, 200, 90):
-                    return SimpleNamespace(text="跳过", box=(1577, 22, 75, 24))
-                if st == "card_only" and "总计收藏值" in kws and roi == (700, 350, 380, 260):
-                    return SimpleNamespace(text="总计收藏值", box=(837, 401, 133, 31))
-                return None
-
-        def _click(x: int, y: int, delay: float) -> bool:
-            clock[0] += delay
-            clicks.append((x, y))
-            if stage[0] == "card_with_skip" and (x, y) == (1614, 34):
-                stage[0] = "card_only"
-            elif stage[0] == "card_only" and (x, y) == (1595, 34):
-                stage[0] = "value_done"
-            elif stage[0] == "value_done" and (x, y) == (1622, 40):
-                stage[0] = "main"
-            return True
-
-        got = claim_encyclopedia_collection_value_page(
-            _WideCardRuntime(),
-            None,
-            return_to_main=True,
-            capture_fn=lambda: wide,
-            click_fn=_click,
-            sleep_fn=lambda s: (clock.__setitem__(0, clock[0] + s), True)[1],
-            now_fn=lambda: clock[0],
-            is_stopped=lambda: False,
-        )
-        self.assertEqual(got, 0)
-        self.assertEqual(stage[0], "main")
-        self.assertEqual(clicks, [(1614, 34), (1595, 34), (1622, 40)])
-
-    def test_collection_value_page_waits_for_milestone_cards_after_header_appears(self) -> None:
-        from maapetit.agent.claim_assist import (
-            ENCYCLOPEDIA_SETTLE_SKIP_ROI,
-            REWARD_POPUP_PROMPT_ROI,
-        )
-
-        # Reproduce real log where 万象收藏值 header & subtitle appear immediately after Esc skips
-        # the per-record breakdown, while milestone cards and the 领取 button fade/slide in ~0.7s later.
-        card_screen = np.full((720, 1280, 3), (75, 195, 230), dtype=np.uint8)
-        header_only_0 = np.full((720, 1280, 3), (120, 195, 235), dtype=np.uint8)
-        header_only_1 = header_only_0.copy()
-        header_only_1[260:600, 480:780] = (90, 150, 190)  # cards fading in
-        cards_ready = header_only_0.copy()
-        cards_ready[260:600, 480:780] = (50, 60, 75)  # 5800 milestone card rendered
-
-        stage = ["record_card"]
-        clock = [0.0]
-        clicks: list[tuple[int, int]] = []
-        keys: list[int] = []
-
-        def _capture():
-            st = stage[0]
-            if st == "record_card":
-                return card_screen
-            if st == "header_only_0":
-                return header_only_0
-            if st == "header_only_1":
-                return header_only_1
-            return cards_ready
-
-        def _sleep(sec: float) -> bool:
-            clock[0] += max(0.0, float(sec))
-            if stage[0] == "header_only_0":
-                stage[0] = "header_only_1"
-            elif stage[0] == "header_only_1":
-                stage[0] = "value_claimable"
-            return True
-
-        class _DelayedCardsRuntime:
-            stopped = False
-
-            def find_text(self, keywords, *, roi=None, frame=None, exact=False):
-                del frame
-                kws = (keywords,) if isinstance(keywords, str) else tuple(keywords)
-                st = stage[0]
-                if roi == ENCYCLOPEDIA_HEADER_ROI:
-                    if st == "main":
-                        text = "万象收藏"
-                    elif st in ("header_only_0", "header_only_1", "value_claimable", "value_done"):
-                        text = "万象收藏值"
-                    else:
-                        return None
-                    for kw in kws:
-                        if (text == kw) if exact else (kw in text):
-                            return SimpleNamespace(text=text, box=(73, 29, 106, 24))
-                    return None
-                if roi == ENCYCLOPEDIA_SETTLE_SKIP_ROI and st == "record_card":
-                    if "跳过" in kws:
-                        return SimpleNamespace(text="跳过", box=(1167, 25, 84, 27))
-                    return None
-                if roi == REWARD_POPUP_PROMPT_ROI and st == "reward_popup":
-                    for kw in kws:
-                        if kw in "点击屏幕继续":
-                            return SimpleNamespace(text="点击屏幕继续", box=(588, 647, 102, 22))
-                    return None
-                if st == "value_claimable" and "领取" in kws and exact:
-                    return SimpleNamespace(text="领取", box=(599, 542, 52, 31))
-                return None
-
-        def _click(x: int, y: int, delay: float) -> bool:
-            clock[0] += max(0.0, float(delay))
-            clicks.append((x, y))
-            if stage[0] == "value_claimable" and 590 <= x <= 660 and 535 <= y <= 580:
-                stage[0] = "reward_popup"
-            elif stage[0] == "reward_popup":
-                stage[0] = "value_done"
-            return True
-
-        def _press_key(code: int, delay: float) -> bool:
-            clock[0] += max(0.0, float(delay))
-            keys.append(code)
-            if code == 27 and stage[0] == "record_card":
-                stage[0] = "header_only_0"
-            elif code == 27 and stage[0] == "value_done":
-                stage[0] = "main"
-            return True
-
-        got = claim_encyclopedia_collection_value_page(
-            _DelayedCardsRuntime(),
-            None,
-            return_to_main=True,
-            capture_fn=_capture,
-            click_fn=_click,
-            press_key_fn=_press_key,
-            sleep_fn=_sleep,
-            now_fn=lambda: clock[0],
-            is_stopped=lambda: False,
-        )
-        self.assertEqual(got, 1)
-        self.assertEqual(stage[0], "main")
-        self.assertEqual(keys, [27, 27])
-        self.assertEqual(clicks, [(625, 557), (640, 675)])
-
-    def test_collection_value_page_stops_without_clicking_badges_when_user_leaves_to_phone(self) -> None:
-        # Place a real orange gift badge on a non-encyclopedia screen (e.g. Phone menu) and verify
-        # leaving 万象收藏值 aborts cleanly without clicking the badge or sending Esc.
-        badge_tpl = cv2.imread(str(ROOT / "resource" / "image" / "ui" / "gift_badge.png"))
-        self.assertIsNotNone(badge_tpl)
-        phone_screen = np.full((720, 1280, 3), (235, 240, 245), dtype=np.uint8)
-        bh, bw = badge_tpl.shape[:2]
-        phone_screen[284 : 284 + bh, 177 : 177 + bw] = badge_tpl
-
-        clock = [0.0]
-        clicks: list[tuple[int, int]] = []
-        keys: list[int] = []
-
-        class _PhoneRuntime:
-            stopped = False
-
-            def find_text(self, *_a, **_kw):
-                return None
-
-        got = claim_encyclopedia_collection_value_page(
-            _PhoneRuntime(),
-            badge_tpl,
-            return_to_main=True,
-            capture_fn=lambda: phone_screen,
-            click_fn=lambda x, y, d: (clicks.append((x, y)), True)[1],
-            press_key_fn=lambda k, d: (keys.append(k), True)[1],
-            sleep_fn=lambda s: (clock.__setitem__(0, clock[0] + s), True)[1],
-            now_fn=lambda: clock[0],
-            is_stopped=lambda: False,
-        )
-        self.assertEqual(got, 0)
-        self.assertEqual(clicks, [])
-        self.assertEqual(keys, [])
-
-    def test_collection_value_page_does_not_click_phone_badge_after_leaving_post_claim(self) -> None:
-        # Reproduce real log (19:32:55-19:32:58): after claiming one milestone on 万象收藏值,
-        # user exits to the Phone menu while post_claim_settle_left > 0. Must not click the
-        # Phone's orange gift badge or double-count claimed.
-        badge_tpl = cv2.imread(str(ROOT / "resource" / "image" / "ui" / "gift_badge.png"))
-        self.assertIsNotNone(badge_tpl)
-        value_screen = np.full((720, 1280, 3), (120, 195, 235), dtype=np.uint8)
-        phone_screen = np.full((720, 1280, 3), (235, 240, 245), dtype=np.uint8)
-        bh, bw = badge_tpl.shape[:2]
-        phone_screen[284 : 284 + bh, 177 : 177 + bw] = badge_tpl
-
-        stage = ["value_claimable"]
-        clock = [0.0]
-        clicks: list[tuple[int, int]] = []
-        keys: list[int] = []
-
-        class _PostClaimLeaveRuntime:
-            stopped = False
-
-            def find_text(self, keywords, *, roi=None, frame=None, exact=False):
-                del frame
-                kws = (keywords,) if isinstance(keywords, str) else tuple(keywords)
-                if stage[0] != "value_claimable":
-                    return None
-                if roi == ENCYCLOPEDIA_HEADER_ROI and "万象收藏" in kws:
-                    return SimpleNamespace(text="万象收藏值", box=(73, 29, 106, 24))
-                if "领取" in kws and exact:
-                    return SimpleNamespace(text="领取", box=(599, 542, 52, 31))
-                return None
-
-        def _click(x: int, y: int, delay: float) -> bool:
-            clock[0] += max(0.0, float(delay))
-            clicks.append((x, y))
-            if stage[0] == "value_claimable" and 590 <= x <= 660 and 535 <= y <= 580:
-                stage[0] = "phone"
-            return True
-
-        got = claim_encyclopedia_collection_value_page(
-            _PostClaimLeaveRuntime(),
-            badge_tpl,
-            return_to_main=True,
-            capture_fn=lambda: value_screen if stage[0] == "value_claimable" else phone_screen,
-            click_fn=_click,
-            press_key_fn=lambda k, d: (keys.append(k), True)[1],
-            sleep_fn=lambda s: (clock.__setitem__(0, clock[0] + s), True)[1],
-            now_fn=lambda: clock[0],
-            is_stopped=lambda: False,
-        )
-        self.assertEqual(got, 1)
-        self.assertEqual(clicks, [(625, 557)])
-        self.assertEqual(keys, [])
-
-    def test_footprints_and_encyclopedia_options_wired(self) -> None:
-        exp_opts = json.loads((ROOT / "tasks" / "Exploration.json").read_text(encoding="utf-8"))
-        exp_pipe = json.loads((ROOT / "resource" / "pipeline" / "exploration.json").read_text(encoding="utf-8"))
-        for opt_key, node_key in (
-            ("AssistFootprints", "MaaPetit_Assist_Footprints"),
-            ("AssistEncyclopedia", "MaaPetit_Assist_Encyclopedia"),
-        ):
-            self.assertIn(opt_key, exp_opts["option"])
-            self.assertEqual(exp_opts["option"][opt_key]["default_case"], "No")
-            self.assertIn(node_key, exp_pipe)
-            self.assertEqual(exp_pipe[node_key]["custom_action_param"], {"value": False})
 
     def test_swipe_controller_fast_ease_out_and_end_hold_suppresses_scrollrect_inertia(self) -> None:
         import math
@@ -1199,103 +414,6 @@ class TestResidentCollectionClaimAssist(unittest.TestCase):
             ),
         )
 
-    def test_encyclopedia_scrolls_long_grid_to_bottom_and_claims_left_column_card(self) -> None:
-        if not self.vision.ready:
-            self.skipTest("gift_badge template missing")
-        tpl = self.vision.badge_template
-        assert tpl is not None
-        th, tw = tpl.shape[:2]
-
-        # Build a 7-page scrollable grid (e.g. 服饰 -> 套装 1/37) where:
-        # - Active selected sub-tab (x ~= 430) carries an orange gift badge in ENCYCLOPEDIA_TOP_PILL_ROI.
-        # - Pages 0..5 have distinct grid content (changing on every scroll) and no unoccluded badges.
-        # - Page 6 (beyond old scroll_steps < 4 cap) brings a left-column card badge (x=236, y=360) into view.
-        def _make_page(idx: int, *, show_top_badge: bool = True, show_left_card_badge: bool = False) -> np.ndarray:
-            img = np.full((720, 1280, 3), (225, 240, 235), dtype=np.uint8)
-            # Active selected yellow tab circle at x=416..444, y=45..63 (BGR bright yellow).
-            img[45:63, 416:444] = (60, 220, 245)
-            if show_top_badge:
-                # Top-tab badge center at (448, 28) -> tab_x = 430.
-                img[18 : 18 + th, 438 : 438 + tw] = tpl
-            # Distinct page stripe inside ENCYCLOPEDIA_SCROLL_DIFF_ROI so frame_changed detects each scroll.
-            stripe_y = 140 + (idx % 6) * 65
-            img[stripe_y : stripe_y + 45, 100:1150] = (170 + (idx * 11) % 60, 190, 200)
-            if show_left_card_badge:
-                # Left-column card top-right gift badge (Col 1, x ~= 246, y ~= 370).
-                img[360 : 360 + th, 236 : 236 + tw] = tpl
-            return img
-
-        page_idx = [0]
-        claimed_card = [False]
-        clicks: list[tuple[int, int]] = []
-        scrolls: list[tuple[int, int, int, int, float]] = []
-        swipes: list[tuple[int, int, int, int, int, float]] = []
-
-        class _FakeRuntime:
-            stopped = False
-
-            def find_text(self, keywords, *, roi=None, frame=None, exact=False):
-                del keywords, roi, frame, exact
-                return None
-
-        def _capture():
-            if claimed_card[0]:
-                return _make_page(page_idx[0], show_top_badge=False, show_left_card_badge=False)
-            return _make_page(page_idx[0], show_top_badge=True, show_left_card_badge=(page_idx[0] >= 6))
-
-        def _scroll(x: int, y: int, dy: int, st: int, delay: float) -> bool:
-            scrolls.append((x, y, dy, st, delay))
-            page_idx[0] = min(6, page_idx[0] + 1)
-            return True
-
-        def _click(x: int, y: int, _delay: float) -> bool:
-            clicks.append((x, y))
-            if page_idx[0] >= 6 and 210 <= x <= 255 and 360 <= y <= 410:
-                claimed_card[0] = True
-            return True
-
-        got = claim_encyclopedia_category_page(
-            _FakeRuntime(),
-            tpl,
-            return_to_main=False,
-            capture_fn=_capture,
-            click_fn=_click,
-            scroll_fn=_scroll,
-            swipe_fn=lambda *a: (swipes.append(a), True)[1],
-            is_stopped=lambda: False,
-        )
-        self.assertEqual(got, 1)
-        self.assertEqual(len(scrolls), 6)
-        self.assertEqual(
-            scrolls[0],
-            (
-                ENCYCLOPEDIA_SCROLL_PT[0],
-                ENCYCLOPEDIA_SCROLL_PT[1],
-                ENCYCLOPEDIA_SCROLL_WHEEL_DELTA,
-                ENCYCLOPEDIA_SCROLL_WHEEL_STEPS,
-                ENCYCLOPEDIA_SCROLL_POST_DELAY,
-            ),
-        )
-        self.assertEqual(swipes, [])
-        self.assertEqual(len(clicks), 1)
-        # Must click safely inside Col-1 card (NOT clamped to x >= 1080!).
-        self.assertTrue(210 <= clicks[0][0] <= 255 and 360 <= clicks[0][1] <= 410, f"unexpected click: {clicks}")
-
-        # Verify early termination once bottom is reached and content stops changing.
-        scrolls_stuck: list[tuple[int, int, int, int, float]] = []
-        static_page = _make_page(6, show_top_badge=True, show_left_card_badge=False)
-        got_stuck = claim_encyclopedia_category_page(
-            _FakeRuntime(),
-            tpl,
-            return_to_main=False,
-            capture_fn=lambda: static_page,
-            click_fn=lambda *_a: True,
-            scroll_fn=lambda *a: (scrolls_stuck.append(a), True)[1],
-            swipe_fn=lambda *_a: True,
-            is_stopped=lambda: False,
-        )
-        self.assertEqual(got_stuck, 0)
-        self.assertEqual(len(scrolls_stuck), 1)
 
     @staticmethod
     def _paste_circular_badge(
@@ -1321,296 +439,29 @@ class TestResidentCollectionClaimAssist(unittest.TestCase):
         dst = canvas[y0 : y0 + bh, x0 : x0 + bw]
         dst[mask] = resized[mask]
 
-    def test_encyclopedia_16x10_squashed_milestone_and_capsule_badges_on_bright_gold_background(self) -> None:
-        if not self.vision.ready:
-            self.skipTest("gift_badge template missing")
-        tpl = self.vision.badge_template
-        assert tpl is not None
 
-        # Simulate a 2560x1600 (16:10) screen captured via MaaFramework 1152x720 and normalized to 1280x720:
-        # - Bright cream background above y=640, dark milestone track with bright golden ticket + stripes below.
-        # - Circular gift badge at (747, 640) is vertically compressed by 0.9x (20x18) with bright cream/gold corners.
-        hi_res = np.full((1600, 2560, 3), (218, 239, 243), dtype=np.uint8)
-        hi_res[1422:1530, 620:2400] = (38, 48, 58)
-        # Golden progress bar stripes + golden milestone ticket at normalized x=700..752, y=633..674.
-        hi_res[1430:1510, 640:1510] = (65, 205, 248)
-        hi_res[1406:1498, 1400:1506] = (95, 220, 252)
-        self._paste_circular_badge(hi_res, tpl, int(round(747 * 2.0)), int(round(640 * 1600 / 720.0)), scale_x=2.0, scale_y=2.0)
 
-        # Wide 7-char collapsed capsule badge position near x=332 (e.g. "水生生物收集度" right edge).
-        hi_collapsed = np.full((1600, 2560, 3), (218, 239, 243), dtype=np.uint8)
-        hi_collapsed[1405:1525, 160:670] = (42, 52, 62)
-        self._paste_circular_badge(
-            hi_collapsed, tpl, int(round(332 * 2.0)), int(round(636 * 1600 / 720.0)), scale_x=2.0, scale_y=2.0
-        )
 
-        # Non-badge orange distractors: solid orange circle (no white gift bow) + golden-orange fish card patch.
-        cv2.circle(hi_res, (1080, 760), 20, (35, 130, 245), -1)
-        hi_res[680:780, 1280:1420] = (55, 165, 242)
 
-        norm_expanded = cv2.resize(
-            cv2.resize(hi_res, (1152, 720), interpolation=cv2.INTER_LINEAR),
-            (1280, 720),
-            interpolation=cv2.INTER_LINEAR,
-        )
-        norm_collapsed = cv2.resize(
-            cv2.resize(hi_collapsed, (1152, 720), interpolation=cv2.INTER_LINEAR),
-            (1280, 720),
-            interpolation=cv2.INTER_LINEAR,
-        )
-
-        bar_hits = find_gift_badges_roi(norm_expanded, tpl, ENCYCLOPEDIA_MILESTONE_BAR_ROI, threshold=0.76)
-        self.assertEqual(len(bar_hits), 1, f"expected 16:10 milestone badge hit, got {bar_hits}")
-        self.assertAlmostEqual(bar_hits[0][0], 747, delta=3)
-        self.assertAlmostEqual(bar_hits[0][1], 640, delta=3)
-
-        # Distractors in the content area must produce zero false positives.
-        all_hits = self.vision.scan_gift_badges(norm_expanded, threshold=0.76)
-        self.assertEqual(len(all_hits), 1, f"expected zero false positives from orange distractors, got {all_hits}")
-
-        cap_hits = find_gift_badges_roi(norm_collapsed, tpl, ENCYCLOPEDIA_CAPSULE_ROI, threshold=0.76)
-        self.assertEqual(len(cap_hits), 1, f"expected wide 收集度 capsule badge hit, got {cap_hits}")
-        self.assertAlmostEqual(cap_hits[0][0], 332, delta=3)
-
-    def test_encyclopedia_waits_for_milestone_bar_slide_out_and_caps_stuck_milestone_retries(self) -> None:
-        if not self.vision.ready:
-            self.skipTest("gift_badge template missing")
-        tpl = self.vision.badge_template
-        assert tpl is not None
-
-        # 1. Collapsed page: active top sub-tab badge + collapsed 收集度 capsule badge (16:10 0.9y).
-        collapsed = np.full((720, 1280, 3), (218, 239, 243), dtype=np.uint8)
-        collapsed[45:63, 569:597] = (60, 220, 245)
-        self._paste_circular_badge(collapsed, tpl, 601, 24, scale_x=1.0, scale_y=0.9)
-        self._paste_circular_badge(collapsed, tpl, 330, 636, scale_x=1.0, scale_y=0.9)
-
-        # 2. Mid-slide frame 1: bar only partially slid out (not yet dark across 380..1160).
-        sliding_1 = np.full((720, 1280, 3), (218, 239, 243), dtype=np.uint8)
-        sliding_1[45:63, 569:597] = (60, 220, 245)
-        self._paste_circular_badge(sliding_1, tpl, 601, 24, scale_x=1.0, scale_y=0.9)
-        sliding_1[640:688, 300:620] = (38, 48, 58)
-
-        # 3. Mid-slide frame 2: bar dark across 380..1160, milestone tickets still sliding into place (no badge yet).
-        sliding_2 = np.full((720, 1280, 3), (218, 239, 243), dtype=np.uint8)
-        sliding_2[45:63, 569:597] = (60, 220, 245)
-        self._paste_circular_badge(sliding_2, tpl, 601, 24, scale_x=1.0, scale_y=0.9)
-        sliding_2[640:688, 300:1180] = (38, 48, 58)
-
-        # 4. Settled expanded bar: 16:10 squashed milestone badge over bright cream + golden ticket at (747, 640).
-        settled = sliding_2.copy()
-        settled[633:674, 700:752] = (85, 215, 250)
-        self._paste_circular_badge(settled, tpl, 747, 640, scale_x=1.0, scale_y=0.9)
-
-        # 5. Post-claim clean bar (top badge & milestone badge both cleared).
-        done = np.full((720, 1280, 3), (218, 239, 243), dtype=np.uint8)
-        done[45:63, 569:597] = (60, 220, 245)
-        done[640:688, 300:1180] = (38, 48, 58)
-
-        state = ["collapsed"]
-        clicks: list[tuple[int, int]] = []
-        scrolls: list[tuple[int, int, int, int, float]] = []
-        sleeps: list[float] = []
-
-        class _FakeRuntime:
-            stopped = False
-
-            def find_text(self, *_a, **_kw):
-                return None
-
-        def _capture():
-            return {
-                "collapsed": collapsed,
-                "sliding_1": sliding_1,
-                "sliding_2": sliding_2,
-                "settled": settled,
-                "done": done,
-            }[state[0]]
-
-        def _sleep(sec: float) -> bool:
-            sleeps.append(round(sec, 2))
-            if state[0] == "sliding_1":
-                state[0] = "sliding_2"
-            elif state[0] == "sliding_2":
-                state[0] = "settled"
-            return True
-
-        def _click(x: int, y: int, _delay: float) -> bool:
-            clicks.append((x, y))
-            if state[0] == "collapsed" and (x, y) == (180, 656):
-                state[0] = "sliding_1"
-            elif state[0] == "settled" and 700 <= x <= 752 and 633 <= y <= 674:
-                state[0] = "done"
-            return True
-
-        got = claim_encyclopedia_category_page(
-            _FakeRuntime(),
-            tpl,
-            return_to_main=False,
-            capture_fn=_capture,
-            click_fn=_click,
-            scroll_fn=lambda *a: (scrolls.append(a), True)[1],
-            sleep_fn=_sleep,
-            is_stopped=lambda: False,
-        )
-        self.assertEqual(got, 1)
-        self.assertEqual(state[0], "done")
-        self.assertEqual(scrolls, [], "must claim settled milestone bar before scrolling content")
-        self.assertEqual(sleeps, [0.25, 0.25])
-        self.assertEqual(clicks[0], (180, 656))
-        self.assertTrue(700 <= clicks[1][0] <= 752 and 633 <= clicks[1][1] <= 674, f"unexpected clicks: {clicks}")
-
-        # Stuck milestone badge (clicks ignored by game): must cap at 2 clicks and never spin 50 loops.
-        stuck_clicks: list[tuple[int, int]] = []
-        stuck_frame = settled.copy()
-        stuck_frame[10:38, 585:618] = (218, 239, 243)  # remove top badge so no scroll fallback needed
-        got_stuck = claim_encyclopedia_category_page(
-            _FakeRuntime(),
-            tpl,
-            return_to_main=False,
-            capture_fn=lambda: stuck_frame,
-            click_fn=lambda x, y, _d: (stuck_clicks.append((x, y)), True)[1],
-            is_stopped=lambda: False,
-        )
-        self.assertEqual(got_stuck, 1)
-        self.assertEqual(len(stuck_clicks), 2)
-
-    def test_encyclopedia_group_gift_jump_and_claim_without_expanding_empty_milestone_bar(self) -> None:
+    def test_footprints_sidebar_cue_covers_every_anchor(self) -> None:
+        """A badge at any of the three plausible layouts must still be seen."""
         if not self.vision.ready:
             self.skipTest("gift_badge template missing")
         tpl = self.vision.badge_template
         assert tpl is not None
         th, tw = tpl.shape[:2]
-
-        # Page 1: active top sub-tab badge + unbadged 收集度 capsule + floating right-side jump gift (~40x40)
-        # + dark charcoal incomplete chest (must be ignored) + orange distractor circle (must be ignored).
-        page_jump = np.full((720, 1280, 3), (232, 244, 245), dtype=np.uint8)
-        page_jump[45:63, 686:714] = (60, 220, 245)  # selected yellow tab
-        self._paste_circular_badge(page_jump, tpl, 718, 24, scale_x=1.0, scale_y=1.0)
-        page_jump[140:260, 100:1050] = (205, 220, 215)  # distinct page-1 content stripe
-        cv2.circle(page_jump, (1156, 102), 19, (45, 50, 58), -1)  # dark charcoal incomplete group chest
-        cv2.circle(page_jump, (460, 400), 22, (35, 130, 245), -1)  # solid orange distractor
-        self._paste_circular_badge(page_jump, tpl, 1161, 582, scale_x=2.0, scale_y=2.0)
-
-        # Page 2 (after clicking floating jump button): completed per-group chest (~38x38 orange gift + '!' + gold bar).
-        page_chest = np.full((720, 1280, 3), (232, 244, 245), dtype=np.uint8)
-        page_chest[45:63, 686:714] = (60, 220, 245)
-        self._paste_circular_badge(page_chest, tpl, 718, 24, scale_x=1.0, scale_y=1.0)
-        page_chest[420:540, 100:1050] = (175, 200, 195)  # distinct page-2 content stripe (causes frame_changed)
-        page_chest[378:389, 1143:1182] = (75, 210, 250)  # golden completion bar below chest
-        self._paste_circular_badge(page_chest, tpl, 1162, 361, scale_x=1.9, scale_y=1.9)
-        cv2.circle(page_chest, (1181, 349), 8, (45, 125, 245), -1)  # orange '!' corner badge
-
-        # Clean page after claiming the group reward (no top badge, no orange chest).
-        page_done = np.full((720, 1280, 3), (232, 244, 245), dtype=np.uint8)
-        page_done[45:63, 686:714] = (60, 220, 245)
-        page_done[420:540, 100:1050] = (175, 200, 195)
-
-        # Standalone detector checks (including 16:10 0.9y squeeze & non-confusion with 20x20 corner badges).
-        self.assertEqual(len(find_encyclopedia_group_gifts(page_jump, tpl)), 1)
-        self.assertEqual(len(find_encyclopedia_group_gifts(page_chest, tpl)), 1)
-        self.assertEqual(find_encyclopedia_group_gifts(page_done, tpl), [])
-
-        # A small 20x20 corner badge in the right column must NOT trigger the large group-gift detector.
-        small_in_right = page_done.copy()
-        small_in_right[220 : 220 + th, 1145 : 1145 + tw] = tpl
-        self.assertEqual(find_encyclopedia_group_gifts(small_in_right, tpl), [])
-        self.assertEqual(len(find_gift_badges_roi(small_in_right, tpl, (1100, 82, 130, 540))), 1)
-
-        # Standalone right-column group chest triggers resident pre-screen even without a top-tab badge.
-        chest_only = page_chest.copy()
-        chest_only[0:76, 340:940] = (180, 225, 160)
-        self.assertTrue(self.vision.has_encyclopedia_cue(chest_only))
-        self.assertFalse(self.vision.has_encyclopedia_cue(page_done))
-
-        # End-to-end category claim: jump button -> group chest -> reward popup -> done (never expands 收集度).
-        stage = ["jump"]
-        clicks: list[tuple[int, int]] = []
-        scrolls: list[tuple[int, int, int, int, float]] = []
-        popup_frame = np.full((720, 1280, 3), (40, 45, 50), dtype=np.uint8)
-
-        class _FakeRuntime:
-            stopped = False
-
-            def find_text(self, keywords, *, roi=None, frame=None, exact=False):
-                del frame, exact
-                kws = (keywords,) if isinstance(keywords, str) else tuple(keywords)
-                if stage[0] == "popup" and roi == REWARD_POPUP_PROMPT_ROI and "点击屏幕继续" in kws:
-                    return SimpleNamespace(text="点击屏幕继续", box=(560, 640, 160, 30))
-                if stage[0] == "jump" and roi == ENCYCLOPEDIA_CAPSULE_ROI and "收集度" in kws:
-                    return SimpleNamespace(text="海岸生物收集度", box=(100, 635, 160, 35))
-                return None
-
-        def _capture():
-            return {
-                "jump": page_jump,
-                "chest": page_chest,
-                "popup": popup_frame,
-                "done": page_done,
-            }[stage[0]]
-
-        def _click(x: int, y: int, _delay: float) -> bool:
-            clicks.append((x, y))
-            if stage[0] == "jump" and abs(x - 1161) <= 8 and abs(y - 582) <= 8:
-                stage[0] = "chest"
-            elif stage[0] == "chest" and abs(x - 1162) <= 8 and abs(y - 361) <= 8:
-                stage[0] = "popup"
-            elif stage[0] == "popup":
-                stage[0] = "done"
-            return True
-
-        got = claim_encyclopedia_category_page(
-            _FakeRuntime(),
-            tpl,
-            return_to_main=False,
-            capture_fn=_capture,
-            click_fn=_click,
-            scroll_fn=lambda *a: (scrolls.append(a), True)[1],
-            is_stopped=lambda: False,
-        )
-        self.assertEqual(got, 1)
-        self.assertEqual(stage[0], "done")
-        self.assertEqual(scrolls, [])
-        self.assertNotIn((180, 656), clicks, "must not expand empty 收集度 bar when jump/group gift exists")
-        self.assertEqual(len(clicks), 3)
-        self.assertAlmostEqual(clicks[0][0], 1161, delta=5)
-        self.assertAlmostEqual(clicks[0][1], 582, delta=5)
-        self.assertAlmostEqual(clicks[1][0], 1162, delta=5)
-        self.assertAlmostEqual(clicks[1][1], 361, delta=5)
-
-        # 16:10 vertically compressed (0.9y) group chest claimed in-place (no modal) & stuck-icon retry guard.
-        chest_16x10 = page_done.copy()
-        self._paste_circular_badge(chest_16x10, tpl, 1162, 330, scale_x=1.9, scale_y=1.9 * 0.9)
-        claimed_inplace = [False]
-        inplace_clicks: list[tuple[int, int]] = []
-
-        def _click_inplace(x: int, y: int, _d: float) -> bool:
-            inplace_clicks.append((x, y))
-            if abs(x - 1162) <= 8 and abs(y - 330) <= 8:
-                claimed_inplace[0] = True
-            return True
-
-        got_inplace = claim_encyclopedia_category_page(
-            _FakeRuntime(),
-            tpl,
-            return_to_main=False,
-            capture_fn=lambda: page_done if claimed_inplace[0] else chest_16x10,
-            click_fn=_click_inplace,
-            is_stopped=lambda: False,
-        )
-        self.assertEqual(got_inplace, 1)
-        self.assertEqual(len(inplace_clicks), 1)
-
-        stuck_clicks: list[tuple[int, int]] = []
-        got_stuck_group = claim_encyclopedia_category_page(
-            _FakeRuntime(),
-            tpl,
-            return_to_main=False,
-            capture_fn=lambda: chest_16x10,
-            click_fn=lambda x, y, _d: (stuck_clicks.append((x, y)), True)[1],
-            is_stopped=lambda: False,
-        )
-        self.assertEqual(got_stuck_group, 0)
-        self.assertEqual(len(stuck_clicks), 1)
+        scale = 0.7442  # 3440x1440
+        ref_x = FOOTPRINTS_SIDEBAR_ROI[0] + 20
+        sy = FOOTPRINTS_SIDEBAR_ROI[1] + 50
+        for sx in (ref_x, panel_x(ref_x, scale), hud_x(ref_x, scale)):
+            frame = np.full((720, 1280, 3), (60, 70, 80), dtype=np.uint8)
+            frame[sy : sy + th, sx : sx + tw] = tpl
+            badges = self.vision.scan_gift_badges(frame)
+            self.assertTrue(badges, f"badge not detected at x={sx}")
+            self.assertTrue(
+                self.vision.has_footprints_cue(frame, badges=badges, horizontal_scale=scale),
+                f"anchor-union ROI missed badge at x={sx}",
+            )
 
 
 def _make_dialogue_text_frame(seed: int) -> np.ndarray:
@@ -2025,7 +876,7 @@ class TestAutoDialogueHighFrequencyBurst(unittest.TestCase):
         from maapetit.agent.daily.exploration import (
             DialogueDetector,
             INTERACT_F_ROI,
-            PICKUP_PILL_X,
+            INTERACT_PILL_X,
             QUOTE_ROI,
         )
 
@@ -2053,8 +904,8 @@ class TestAutoDialogueHighFrequencyBurst(unittest.TestCase):
             ).astype(np.uint8)
 
             # Draw the charcoal `[F] 伊佐奇` interact pill inside CHOICE_ROI.
-            frame[418:456, PICKUP_PILL_X : PICKUP_PILL_X + 185] = (42, 46, 53)
-            frame[428:446, PICKUP_PILL_X + 26 : PICKUP_PILL_X + 96] = (235, 235, 235)
+            frame[418:456, INTERACT_PILL_X : INTERACT_PILL_X + 185] = (42, 46, 53)
+            frame[428:446, INTERACT_PILL_X + 26 : INTERACT_PILL_X + 96] = (235, 235, 235)
 
             # Without the `[F]` badge, the pill is detected as a normal dialogue choice.
             hit_no_f = detector.detect(frame, include_waiting=True, vertical_scale=v_scale)
@@ -2260,7 +1111,7 @@ class TestAutoDialogueHighFrequencyBurst(unittest.TestCase):
         self.assertEqual(len(res_grow["advances"]), 2, f"growing typing text should advance again: {res_grow['advances']}")
 
     def test_dialogue_detector_suppresses_fading_stacked_and_unscaled_16x10_interact_f(self) -> None:
-        from maapetit.agent.daily.exploration import DialogueDetector, PICKUP_PILL_X, QUOTE_ROI
+        from maapetit.agent.daily.exploration import DialogueDetector, INTERACT_PILL_X, QUOTE_ROI
         from maapetit.agent.game_view import scale_bottom_anchored_roi
 
         detector = DialogueDetector()
@@ -2282,8 +1133,8 @@ class TestAutoDialogueHighFrequencyBurst(unittest.TestCase):
                 q_bgr.astype(np.float32) * alpha + dst * (1.0 - alpha), 0, 255
             ).astype(np.uint8)
             # Charcoal `[F] 艾莎莎尼` pill inside CHOICE_ROI
-            frame[418:456, PICKUP_PILL_X : PICKUP_PILL_X + 185] = (42, 46, 53)
-            frame[428:446, PICKUP_PILL_X + 26 : PICKUP_PILL_X + 96] = (235, 235, 235)
+            frame[418:456, INTERACT_PILL_X : INTERACT_PILL_X + 185] = (42, 46, 53)
+            frame[428:446, INTERACT_PILL_X + 26 : INTERACT_PILL_X + 96] = (235, 235, 235)
             return frame
 
         raw_f = detector._interact_f_template
@@ -2829,13 +1680,662 @@ class TestHudFootprintsAutoClaim(unittest.TestCase):
     def test_fishing_task_options_default_auto_claim_footprints_off(self) -> None:
         cfg = json.loads((ROOT / "tasks" / "Fishing.json").read_text(encoding="utf-8"))
         opts = cfg["option"]
-        for opt_name in ("Fishing_AutoClaimFootprints", "CoastalFishing_AutoClaimFootprints"):
+        for opt_name in ("InlandLakeFishing_AutoClaimFootprints", "CoastalFishing_AutoClaimFootprints"):
             self.assertIn(opt_name, opts)
             self.assertEqual(opts[opt_name]["type"], "switch")
             self.assertEqual(opts[opt_name]["default_case"], "No")
         tasks = {t["name"]: t for t in cfg["task"]}
-        self.assertIn("Fishing_AutoClaimFootprints", tasks["fishing_spot"]["option"])
+        self.assertIn("InlandLakeFishing_AutoClaimFootprints", tasks["fishing_inland_lake"]["option"])
         self.assertIn("CoastalFishing_AutoClaimFootprints", tasks["fishing_coastal"]["option"])
+
+
+class TestHudFootprintsScheduledClaim(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.vision = CollectionAssistVision()
+
+    def _frame_with_hud_badge(self, bx: int, by: int, *, width: int = 1280) -> np.ndarray:
+        frame = np.full((720, width, 3), (95, 75, 45), dtype=np.uint8)
+        tpl = self.vision.badge_template
+        assert tpl is not None
+        th, tw = tpl.shape[:2]
+        x0 = bx - tw // 2
+        y0 = by - th // 2
+        frame[y0 : y0 + th, x0 : x0 + tw] = tpl
+        return frame
+
+    def _make_stub_runtime(
+        self,
+        *,
+        hud_clean: np.ndarray,
+        fp_screen: np.ndarray,
+        use_bg: bool = False,
+        can_open: bool = True,
+        can_close: bool = True,
+    ):
+        class _StubRuntime:
+            def __init__(self) -> None:
+                self.stopped = False
+                self.in_fp = False
+                self.keys: list[int] = []
+                self.clicks: list[tuple[int, int]] = []
+                self.logs: list[str] = []
+
+            def _use_background_input(self) -> bool:
+                return use_bg
+
+            def capture(self):
+                return fp_screen if self.in_fp else hud_clean
+
+            def sleep(self, seconds):
+                pass
+
+            def press_key(self, vk, post_delay=0.0):
+                self.keys.append(vk)
+                if vk == ord("L") and can_open:
+                    self.in_fp = True
+                elif vk == 27 and can_close:
+                    self.in_fp = False
+                return True
+
+            def click(self, x, y, post_delay=0.0):
+                self.clicks.append((x, y))
+                if not self.in_fp and can_open and x >= 880 and y <= 100:
+                    self.in_fp = True
+                elif self.in_fp and can_close and x >= 1150 and y <= 100:
+                    self.in_fp = False
+                return True
+
+            def find_text(self, keywords, roi=None, frame=None, exact=False):
+                kws = (keywords,) if isinstance(keywords, str) else tuple(keywords)
+                if frame is fp_screen:
+                    if any("足迹手册" in k for k in kws):
+                        return SimpleNamespace(text="足迹手册", box=(40, 25, 120, 35))
+                    return None
+                if any("络米足迹" in k or "足迹" in k for k in kws) and roi and roi[0] >= 880:
+                    return SimpleNamespace(text="络米足迹", box=(1060, 46, 68, 22))
+                return None
+
+            def wait_for_text(self, keywords, roi=None, timeout=2.0):
+                return self.find_text(keywords, roi=roi, frame=self.capture())
+
+            def log(self, msg: str, detail: bool = False):
+                self.logs.append(msg)
+
+        return _StubRuntime()
+
+    def test_parse_mode_and_time_with_invalid_fallback(self) -> None:
+        from maapetit.agent.claim_assist import (
+            DEFAULT_FOOTPRINTS_CLAIM_TIME,
+            FOOTPRINTS_CLAIM_MODE_REALTIME,
+            FOOTPRINTS_CLAIM_MODE_SCHEDULED,
+            HudFootprintsClaimState,
+            normalize_footprints_claim_mode,
+            parse_footprints_claim_time,
+            warn_if_invalid_scheduled_footprints_time,
+        )
+
+        self.assertEqual(normalize_footprints_claim_mode(None), FOOTPRINTS_CLAIM_MODE_REALTIME)
+        self.assertEqual(normalize_footprints_claim_mode(""), FOOTPRINTS_CLAIM_MODE_REALTIME)
+        self.assertEqual(normalize_footprints_claim_mode("unknown"), FOOTPRINTS_CLAIM_MODE_REALTIME)
+        self.assertEqual(normalize_footprints_claim_mode("scheduled"), FOOTPRINTS_CLAIM_MODE_SCHEDULED)
+        self.assertEqual(normalize_footprints_claim_mode(" SCHEDULED "), FOOTPRINTS_CLAIM_MODE_SCHEDULED)
+
+        for raw, expected in (
+            (None, (5, 50, True)),
+            ("", (5, 50, True)),
+            ("   ", (5, 50, True)),
+            ("05:50", (5, 50, True)),
+            ("5:50", (5, 50, True)),
+            (" 23:45 ", (23, 45, True)),
+            ("00:00", (0, 0, True)),
+            ("06:00", (6, 0, True)),
+            ("05：50", (5, 50, True)),
+            ("24:00", (5, 50, False)),
+            ("05:60", (5, 50, False)),
+            ("5:5", (5, 50, False)),
+            ("abc", (5, 50, False)),
+            (123, (5, 50, False)),
+            (True, (5, 50, False)),
+        ):
+            with self.subTest(raw=raw):
+                self.assertEqual(parse_footprints_claim_time(raw), expected)
+
+        legacy_state = HudFootprintsClaimState.from_params({"auto_claim_footprints": True})
+        self.assertEqual(legacy_state.mode, FOOTPRINTS_CLAIM_MODE_REALTIME)
+        self.assertEqual(legacy_state.scheduled_time, DEFAULT_FOOTPRINTS_CLAIM_TIME)
+        self.assertFalse(legacy_state.is_scheduled_mode)
+
+        bad_state = HudFootprintsClaimState.from_params(
+            {"auto_claim_footprints_mode": "scheduled", "auto_claim_footprints_time": "25:99"}
+        )
+        self.assertTrue(bad_state.is_scheduled_mode)
+        self.assertEqual(bad_state.normalized_scheduled_time, DEFAULT_FOOTPRINTS_CLAIM_TIME)
+        logs: list[str] = []
+        rt = SimpleNamespace(log=lambda msg, detail=False: logs.append(msg))
+        self.assertEqual(warn_if_invalid_scheduled_footprints_time(rt, bad_state), (5, 50))
+        self.assertEqual(warn_if_invalid_scheduled_footprints_time(rt, bad_state), (5, 50))
+        self.assertEqual(len(logs), 1)
+        self.assertIn("25:99", logs[0])
+        self.assertIn(DEFAULT_FOOTPRINTS_CLAIM_TIME, logs[0])
+
+    def test_scheduled_trigger_mapping_across_midnight_and_daily_reset(self) -> None:
+        from datetime import datetime, timezone
+        from maapetit.agent.claim_assist import scheduled_claim_trigger_at
+        from maapetit.agent.daily.clock import SERVER_TIMEZONE, server_day_key
+
+        # Default 05:50 on game day 2026-04-10 (2026-04-10 06:00 .. 2026-04-11 05:59:59).
+        t_evening = datetime(2026, 4, 10, 22, 0, 0, tzinfo=SERVER_TIMEZONE)
+        t_before = datetime(2026, 4, 11, 5, 49, 59, tzinfo=SERVER_TIMEZONE)
+        t_exact = datetime(2026, 4, 11, 5, 50, 0, tzinfo=SERVER_TIMEZONE)
+        t_late = datetime(2026, 4, 11, 5, 55, 0, tzinfo=SERVER_TIMEZONE)
+        t_reset = datetime(2026, 4, 11, 6, 0, 0, tzinfo=SERVER_TIMEZONE)
+
+        expected_apr10_trigger = datetime(2026, 4, 11, 5, 50, 0, tzinfo=SERVER_TIMEZONE)
+        self.assertEqual(scheduled_claim_trigger_at(5, 50, t_evening), expected_apr10_trigger)
+        self.assertLess(t_evening, expected_apr10_trigger)
+        self.assertEqual(scheduled_claim_trigger_at(5, 50, t_before), expected_apr10_trigger)
+        self.assertLess(t_before, expected_apr10_trigger)
+        self.assertEqual(scheduled_claim_trigger_at(5, 50, t_exact), expected_apr10_trigger)
+        self.assertGreaterEqual(t_exact, expected_apr10_trigger)
+        self.assertEqual(scheduled_claim_trigger_at(5, 50, t_late), expected_apr10_trigger)
+        self.assertGreaterEqual(t_late, expected_apr10_trigger)
+
+        # At 06:00 the game day advances to 2026-04-11, pushing trigger to 2026-04-12 05:50.
+        self.assertEqual(server_day_key(t_reset), "2026-04-11")
+        self.assertEqual(
+            scheduled_claim_trigger_at(5, 50, t_reset),
+            datetime(2026, 4, 12, 5, 50, 0, tzinfo=SERVER_TIMEZONE),
+        )
+
+        # Evening target 23:50 belongs to the calendar day of server_day_start; 01:00 next morning is catch-up eligible.
+        t_2350 = datetime(2026, 4, 10, 23, 50, 0, tzinfo=SERVER_TIMEZONE)
+        t_0100 = datetime(2026, 4, 11, 1, 0, 0, tzinfo=SERVER_TIMEZONE)
+        self.assertEqual(scheduled_claim_trigger_at(23, 50, t_evening), t_2350)
+        self.assertEqual(scheduled_claim_trigger_at(23, 50, t_0100), t_2350)
+        self.assertGreaterEqual(t_0100, t_2350)
+
+        # UTC input converts cleanly to UTC+8 (21:50Z == next day 05:50+08:00).
+        t_utc = datetime(2026, 4, 10, 21, 50, 0, tzinfo=timezone.utc)
+        self.assertEqual(scheduled_claim_trigger_at(5, 50, t_utc), expected_apr10_trigger)
+
+    def test_scheduled_claim_waits_claims_once_persists_per_account_and_resets_at_0600(self) -> None:
+        from datetime import datetime
+        import tempfile
+        from maapetit.agent.account_state import load_account_state
+        from maapetit.agent.claim_assist import (
+            FOOTPRINTS_CLAIM_MODE_SCHEDULED,
+            FOOTPRINTS_SCHEDULED_STATE_KEY,
+            HudFootprintsClaimState,
+            is_scheduled_footprints_claim_due,
+            maybe_claim_hud_footprints,
+        )
+        from maapetit.agent.daily.clock import SERVER_TIMEZONE
+
+        if not self.vision.ready:
+            self.skipTest("gift_badge.png template missing")
+
+        hud_badged = self._frame_with_hud_badge(1108, 17)
+        hud_clean = np.full((720, 1280, 3), (95, 75, 45), dtype=np.uint8)
+        fp_screen = np.full((720, 1280, 3), (230, 235, 240), dtype=np.uint8)
+        rt = self._make_stub_runtime(hud_clean=hud_clean, fp_screen=fp_screen)
+        cur_dt = [datetime(2026, 4, 10, 22, 0, 0, tzinfo=SERVER_TIMEZONE)]
+        mono = [100.0]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state = HudFootprintsClaimState(mode=FOOTPRINTS_CLAIM_MODE_SCHEDULED, scheduled_time="05:50")
+
+            # 1. Before 05:50 (even with bright badge): skipped without opening UI.
+            self.assertFalse(
+                is_scheduled_footprints_claim_due(
+                    state,
+                    now_fn=lambda: mono[0],
+                    server_now_fn=lambda: cur_dt[0],
+                    account_key="CN:1001",
+                    state_root=root,
+                )
+            )
+            res_early = maybe_claim_hud_footprints(
+                rt,
+                hud_badged,
+                self.vision,
+                state,
+                now_fn=lambda: mono[0],
+                server_now_fn=lambda: cur_dt[0],
+                account_key="CN:1001",
+                state_root=root,
+            )
+            self.assertFalse(res_early.triggered)
+            self.assertEqual(res_early.reason, "not_due")
+            self.assertEqual(rt.keys, [])
+
+            # 2. At 05:50 (even without badge): opens Footprints, claims, closes, persists for CN:1001.
+            cur_dt[0] = datetime(2026, 4, 11, 5, 50, 0, tzinfo=SERVER_TIMEZONE)
+            self.assertTrue(
+                is_scheduled_footprints_claim_due(
+                    state,
+                    now_fn=lambda: mono[0],
+                    server_now_fn=lambda: cur_dt[0],
+                    account_key="CN:1001",
+                    state_root=root,
+                )
+            )
+            with patch("maapetit.agent.claim_assist.claim_footprints_current_page", return_value=(2, 1)):
+                res_due = maybe_claim_hud_footprints(
+                    rt,
+                    hud_clean,
+                    self.vision,
+                    state,
+                    now_fn=lambda: mono[0],
+                    server_now_fn=lambda: cur_dt[0],
+                    account_key="CN:1001",
+                    state_root=root,
+                )
+            self.assertTrue(res_due.triggered)
+            self.assertEqual(res_due.reason, "claimed")
+            self.assertEqual(res_due.total_claimed, 3)
+            self.assertTrue(res_due.returned_to_hud)
+            self.assertEqual(rt.keys, [ord("L"), 27])
+
+            persisted = load_account_state(root)
+            self.assertNotIn("tasks", persisted)
+            self.assertIn("2026-04-10", persisted["accounts"]["CN:1001"][FOOTPRINTS_SCHEDULED_STATE_KEY])
+
+            # 3. Task restart / mode switch on same game day & same account -> skipped via persisted state.
+            cur_dt[0] = datetime(2026, 4, 11, 5, 55, 0, tzinfo=SERVER_TIMEZONE)
+            restarted_state = HudFootprintsClaimState(mode=FOOTPRINTS_CLAIM_MODE_SCHEDULED, scheduled_time="05:50")
+            self.assertFalse(
+                is_scheduled_footprints_claim_due(
+                    restarted_state,
+                    now_fn=lambda: mono[0],
+                    server_now_fn=lambda: cur_dt[0],
+                    account_key="CN:1001",
+                    state_root=root,
+                )
+            )
+            res_dup = maybe_claim_hud_footprints(
+                rt,
+                hud_badged,
+                self.vision,
+                restarted_state,
+                now_fn=lambda: mono[0],
+                server_now_fn=lambda: cur_dt[0],
+                account_key="CN:1001",
+                state_root=root,
+            )
+            self.assertFalse(res_dup.triggered)
+            self.assertEqual(res_dup.reason, "already_claimed_today")
+            self.assertEqual(len(rt.keys), 2)
+
+            # 4. Different account (CN:2002) on same game day -> isolated and still claims once.
+            acct_b_state = HudFootprintsClaimState(mode=FOOTPRINTS_CLAIM_MODE_SCHEDULED, scheduled_time="05:50")
+            with patch("maapetit.agent.claim_assist.claim_footprints_current_page", return_value=(1, 0)):
+                res_b = maybe_claim_hud_footprints(
+                    rt,
+                    hud_clean,
+                    self.vision,
+                    acct_b_state,
+                    now_fn=lambda: mono[0],
+                    server_now_fn=lambda: cur_dt[0],
+                    account_key="CN:2002",
+                    state_root=root,
+                )
+            self.assertTrue(res_b.triggered)
+            self.assertEqual(res_b.reason, "claimed")
+
+            # 5. Daily reset at 06:00 -> not due yet; next day late start 05:52 catch-up claims cleanly.
+            cur_dt[0] = datetime(2026, 4, 11, 6, 0, 0, tzinfo=SERVER_TIMEZONE)
+            self.assertFalse(
+                is_scheduled_footprints_claim_due(
+                    state,
+                    now_fn=lambda: mono[0],
+                    server_now_fn=lambda: cur_dt[0],
+                    account_key="CN:1001",
+                    state_root=root,
+                )
+            )
+            cur_dt[0] = datetime(2026, 4, 12, 5, 52, 0, tzinfo=SERVER_TIMEZONE)
+            with patch("maapetit.agent.claim_assist.claim_footprints_current_page", return_value=(0, 2)):
+                res_next = maybe_claim_hud_footprints(
+                    rt,
+                    hud_clean,
+                    self.vision,
+                    state,
+                    now_fn=lambda: mono[0],
+                    server_now_fn=lambda: cur_dt[0],
+                    account_key="CN:1001",
+                    state_root=root,
+                )
+            self.assertTrue(res_next.triggered)
+            self.assertEqual(res_next.reason, "claimed")
+            self.assertEqual(res_next.claimed_daily, 2)
+
+    def test_scheduled_claim_zero_rewards_marks_done_and_prunes_stale_days(self) -> None:
+        from datetime import datetime
+        import tempfile
+        from maapetit.agent.account_state import load_account_state, save_account_state
+        from maapetit.agent.claim_assist import (
+            FOOTPRINTS_CLAIM_MODE_SCHEDULED,
+            FOOTPRINTS_SCHEDULED_STATE_KEY,
+            HudFootprintsClaimState,
+            maybe_claim_hud_footprints,
+        )
+        from maapetit.agent.daily.clock import MAX_RETAINED_DAYS, SERVER_TIMEZONE
+
+        if not self.vision.ready:
+            self.skipTest("gift_badge.png template missing")
+
+        hud_clean = np.full((720, 1280, 3), (95, 75, 45), dtype=np.uint8)
+        fp_screen = np.full((720, 1280, 3), (230, 235, 240), dtype=np.uint8)
+        rt = self._make_stub_runtime(hud_clean=hud_clean, fp_screen=fp_screen)
+        cur_dt = datetime(2026, 4, 11, 5, 51, 0, tzinfo=SERVER_TIMEZONE)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stale_days = {f"2026-03-{d:02d}": {"status": "done"} for d in range(1, 17)}
+            save_account_state(
+                {
+                    "current_uid": "CN:999999",
+                    "accounts": {
+                        "CN:999999": {
+                            "redeemed_codes": ["TESTCODE"],
+                            FOOTPRINTS_SCHEDULED_STATE_KEY: stale_days,
+                        }
+                    },
+                },
+                root,
+            )
+
+            state = HudFootprintsClaimState(mode=FOOTPRINTS_CLAIM_MODE_SCHEDULED, scheduled_time="05:50")
+            with patch("maapetit.agent.claim_assist.claim_footprints_current_page", return_value=(0, 0)):
+                res = maybe_claim_hud_footprints(
+                    rt,
+                    hud_clean,
+                    self.vision,
+                    state,
+                    now_fn=lambda: 100.0,
+                    server_now_fn=lambda: cur_dt,
+                    state_root=root,
+                )
+            self.assertTrue(res.triggered)
+            self.assertEqual(res.reason, "nothing_claimed")
+            self.assertTrue(res.returned_to_hud)
+
+            # Confirmed 0-claim marks today done and won't re-open on same game day.
+            res2 = maybe_claim_hud_footprints(
+                rt,
+                hud_clean,
+                self.vision,
+                state,
+                now_fn=lambda: 500.0,
+                server_now_fn=lambda: cur_dt,
+                state_root=root,
+            )
+            self.assertFalse(res2.triggered)
+            self.assertEqual(res2.reason, "already_claimed_today")
+
+            saved = load_account_state(root)
+            bucket = saved["accounts"]["CN:999999"]
+            self.assertEqual(bucket["redeemed_codes"], ["TESTCODE"])
+            records = bucket[FOOTPRINTS_SCHEDULED_STATE_KEY]
+            self.assertEqual(len(records), MAX_RETAINED_DAYS)
+            self.assertIn("2026-04-10", records)
+            self.assertNotIn("2026-03-01", records)
+
+    def test_scheduled_claim_open_and_close_failures_retry_with_cooldown_and_cap(self) -> None:
+        from datetime import datetime
+        import tempfile
+        from maapetit.agent.claim_assist import (
+            FOOTPRINTS_CLAIM_MODE_SCHEDULED,
+            HudFootprintsClaimState,
+            is_scheduled_footprints_claimed_today,
+            maybe_claim_hud_footprints,
+        )
+        from maapetit.agent.daily.clock import SERVER_TIMEZONE
+
+        if not self.vision.ready:
+            self.skipTest("gift_badge.png template missing")
+
+        hud_clean = np.full((720, 1280, 3), (95, 75, 45), dtype=np.uint8)
+        fp_screen = np.full((720, 1280, 3), (230, 235, 240), dtype=np.uint8)
+        cur_dt = [datetime(2026, 4, 11, 5, 50, 0, tzinfo=SERVER_TIMEZONE)]
+        mono = [100.0]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            # 1. Open failure: does not mark done, enforces cooldown, caps at scheduled_max_retries=2.
+            rt_fail_open = self._make_stub_runtime(hud_clean=hud_clean, fp_screen=fp_screen, can_open=False)
+            state_open = HudFootprintsClaimState(
+                mode=FOOTPRINTS_CLAIM_MODE_SCHEDULED,
+                scheduled_time="05:50",
+                scheduled_max_retries=2,
+                scheduled_retry_cooldown_s=60.0,
+            )
+            r1 = maybe_claim_hud_footprints(
+                rt_fail_open,
+                hud_clean,
+                self.vision,
+                state_open,
+                now_fn=lambda: mono[0],
+                server_now_fn=lambda: cur_dt[0],
+                account_key="CN:1001",
+                state_root=root,
+            )
+            self.assertTrue(r1.triggered)
+            self.assertEqual(r1.reason, "open_failed")
+            self.assertFalse(
+                is_scheduled_footprints_claimed_today(
+                    day_key="2026-04-10", account_key="CN:1001", root=root
+                )
+            )
+
+            mono[0] = 120.0
+            r_cd = maybe_claim_hud_footprints(
+                rt_fail_open,
+                hud_clean,
+                self.vision,
+                state_open,
+                now_fn=lambda: mono[0],
+                server_now_fn=lambda: cur_dt[0],
+                account_key="CN:1001",
+                state_root=root,
+            )
+            self.assertFalse(r_cd.triggered)
+            self.assertEqual(r_cd.reason, "retry_cooldown")
+
+            mono[0] = 170.0
+            r2 = maybe_claim_hud_footprints(
+                rt_fail_open,
+                hud_clean,
+                self.vision,
+                state_open,
+                now_fn=lambda: mono[0],
+                server_now_fn=lambda: cur_dt[0],
+                account_key="CN:1001",
+                state_root=root,
+            )
+            self.assertTrue(r2.triggered)
+            self.assertEqual(r2.reason, "open_failed")
+
+            mono[0] = 300.0
+            r3 = maybe_claim_hud_footprints(
+                rt_fail_open,
+                hud_clean,
+                self.vision,
+                state_open,
+                now_fn=lambda: mono[0],
+                server_now_fn=lambda: cur_dt[0],
+                account_key="CN:1001",
+                state_root=root,
+            )
+            self.assertFalse(r3.triggered)
+            self.assertEqual(r3.reason, "retry_exhausted")
+
+            # 2. Close failure: does not mark done, retries after cooldown and completes once close succeeds.
+            rt_fail_close = self._make_stub_runtime(
+                hud_clean=hud_clean, fp_screen=fp_screen, can_open=True, can_close=False
+            )
+            state_close = HudFootprintsClaimState(
+                mode=FOOTPRINTS_CLAIM_MODE_SCHEDULED,
+                scheduled_time="05:50",
+                scheduled_max_retries=2,
+                scheduled_retry_cooldown_s=60.0,
+            )
+            with patch("maapetit.agent.claim_assist.claim_footprints_current_page", return_value=(1, 0)):
+                rc1 = maybe_claim_hud_footprints(
+                    rt_fail_close,
+                    hud_clean,
+                    self.vision,
+                    state_close,
+                    now_fn=lambda: mono[0],
+                    server_now_fn=lambda: cur_dt[0],
+                    account_key="CN:2002",
+                    state_root=root,
+                )
+            self.assertTrue(rc1.triggered)
+            self.assertFalse(rc1.returned_to_hud)
+            self.assertEqual(rc1.reason, "close_failed")
+            self.assertFalse(
+                is_scheduled_footprints_claimed_today(
+                    day_key="2026-04-10", account_key="CN:2002", root=root
+                )
+            )
+
+            mono[0] = 400.0
+            rt_ok = self._make_stub_runtime(hud_clean=hud_clean, fp_screen=fp_screen)
+            with patch("maapetit.agent.claim_assist.claim_footprints_current_page", return_value=(0, 1)):
+                rc2 = maybe_claim_hud_footprints(
+                    rt_ok,
+                    hud_clean,
+                    self.vision,
+                    state_close,
+                    now_fn=lambda: mono[0],
+                    server_now_fn=lambda: cur_dt[0],
+                    account_key="CN:2002",
+                    state_root=root,
+                )
+            self.assertTrue(rc2.triggered)
+            self.assertTrue(rc2.returned_to_hud)
+            self.assertEqual(rc2.reason, "claimed")
+            self.assertTrue(
+                is_scheduled_footprints_claimed_today(
+                    day_key="2026-04-10", account_key="CN:2002", root=root
+                )
+            )
+
+    def test_scheduled_claim_background_input_uses_hud_ocr_entry_without_badge(self) -> None:
+        from datetime import datetime
+        import tempfile
+        from maapetit.agent.claim_assist import (
+            FOOTPRINTS_CLAIM_MODE_SCHEDULED,
+            HudFootprintsClaimState,
+            maybe_claim_hud_footprints,
+        )
+        from maapetit.agent.daily.clock import SERVER_TIMEZONE
+
+        if not self.vision.ready:
+            self.skipTest("gift_badge.png template missing")
+
+        hud_clean = np.full((720, 1280, 3), (95, 75, 45), dtype=np.uint8)
+        fp_screen = np.full((720, 1280, 3), (230, 235, 240), dtype=np.uint8)
+        rt_bg = self._make_stub_runtime(hud_clean=hud_clean, fp_screen=fp_screen, use_bg=True)
+        cur_dt = datetime(2026, 4, 11, 5, 50, 0, tzinfo=SERVER_TIMEZONE)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state = HudFootprintsClaimState(mode=FOOTPRINTS_CLAIM_MODE_SCHEDULED, scheduled_time="05:50")
+            with patch("maapetit.agent.claim_assist.claim_footprints_current_page", return_value=(1, 1)):
+                res = maybe_claim_hud_footprints(
+                    rt_bg,
+                    hud_clean,
+                    self.vision,
+                    state,
+                    now_fn=lambda: 100.0,
+                    server_now_fn=lambda: cur_dt,
+                    account_key="CN:3003",
+                    state_root=Path(tmp),
+                )
+            self.assertTrue(res.triggered)
+            self.assertEqual(res.reason, "claimed")
+            self.assertEqual(res.total_claimed, 2)
+            # In background input mode, hotkey L is skipped and OCR entry click is used instead.
+            self.assertNotIn(ord("L"), rt_bg.keys)
+            self.assertTrue(rt_bg.clicks)
+
+    def test_scheduled_claim_options_schema_mcp_and_i18n_parity(self) -> None:
+        from maapetit import mcp as mcp_server
+
+        cfg = json.loads((ROOT / "tasks" / "Fishing.json").read_text(encoding="utf-8"))
+        zh = json.loads((ROOT / "resource" / "i18n" / "zh_cn.json").read_text(encoding="utf-8"))
+        en = json.loads((ROOT / "resource" / "i18n" / "en_us.json").read_text(encoding="utf-8"))
+        opts = cfg["option"]
+
+        for prefix, entry in (
+            ("CoastalFishing", "MaaPetit_CoastalFishing"),
+            ("InlandLakeFishing", "MaaPetit_InlandLakeFishing"),
+        ):
+            sw = opts[f"{prefix}_AutoClaimFootprints"]
+            self.assertEqual(sw["type"], "switch")
+            self.assertEqual(sw["default_case"], "No")
+            yes_case = next(c for c in sw["cases"] if c["name"] == "Yes")
+            self.assertEqual(yes_case["option"], [f"{prefix}_AutoClaimFootprintsMode"])
+
+            mode_opt = opts[f"{prefix}_AutoClaimFootprintsMode"]
+            self.assertEqual(mode_opt["type"], "select")
+            self.assertEqual(mode_opt["default_case"], "realtime")
+            sched_case = next(c for c in mode_opt["cases"] if c["name"] == "scheduled")
+            self.assertEqual(sched_case["option"], [f"{prefix}_AutoClaimFootprintsTime"])
+            self.assertEqual(
+                sched_case["pipeline_override"][entry]["custom_action_param"],
+                {"auto_claim_footprints_mode": "scheduled"},
+            )
+
+            time_opt = opts[f"{prefix}_AutoClaimFootprintsTime"]
+            self.assertEqual(time_opt["type"], "input")
+            inp = time_opt["inputs"][0]
+            self.assertEqual(inp["name"], "time")
+            self.assertEqual(inp["default"], "05:50")
+            self.assertEqual(inp["input_type"], "time")
+            self.assertEqual(
+                time_opt["pipeline_override"][entry]["custom_action_param"],
+                {"auto_claim_footprints_time": "{time}"},
+            )
+
+            for raw_key in (
+                mode_opt["label"],
+                mode_opt["description"],
+                *(c["label"] for c in mode_opt["cases"]),
+                time_opt["label"],
+                time_opt["description"],
+                inp["label"],
+                inp["pattern_msg"],
+            ):
+                self.assertTrue(raw_key.startswith("$"))
+                i18n_key = raw_key[1:]
+                self.assertTrue(zh.get(i18n_key), f"Missing zh_cn i18n key: {i18n_key}")
+                self.assertTrue(en.get(i18n_key), f"Missing en_us i18n key: {i18n_key}")
+
+        interface = mcp_server.load_interface()
+        mode_def = interface["options"]["CoastalFishing_AutoClaimFootprintsMode"]
+        time_def = interface["options"]["CoastalFishing_AutoClaimFootprintsTime"]
+        self.assertEqual(
+            mcp_server.checked_value("CoastalFishing_AutoClaimFootprintsMode", mode_def, "scheduled"),
+            {"type": "select", "caseName": "scheduled"},
+        )
+        self.assertEqual(
+            mcp_server.checked_value("CoastalFishing_AutoClaimFootprintsTime", time_def, {"time": "05:50"}),
+            {"type": "input", "values": {"time": "05:50"}},
+        )
+        self.assertEqual(
+            mcp_server.checked_value("CoastalFishing_AutoClaimFootprintsTime", time_def, {"time": "23:50"}),
+            {"type": "input", "values": {"time": "23:50"}},
+        )
+        for bad_time in ("", "24:00", "05:60", "5:5", "abc"):
+            with self.assertRaises(mcp_server.ToolError):
+                mcp_server.checked_value(
+                    "CoastalFishing_AutoClaimFootprintsTime", time_def, {"time": bad_time}
+                )
 
 
 if __name__ == "__main__":

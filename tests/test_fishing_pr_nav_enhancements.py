@@ -361,7 +361,6 @@ class TestSmoothTurnStallStreakAndBackoff(unittest.TestCase):
             patch.object(cf_mod, "CoastalVision", return_value=SimpleNamespace(reticle_ready=True)),
             patch.object(cf_mod, "FoodVision", return_value=SimpleNamespace(ready=False)),
             patch.object(cf_mod, "DialogueDetector", return_value=SimpleNamespace(detect=lambda _f: None)),
-            patch.object(cf_mod, "CoastalSampleCollector", return_value=MagicMock()),
             patch.object(cf_mod, "FishingSessionTracker", return_value=SimpleNamespace(finish=lambda *a, **kw: None, try_detect_account=lambda *a, **kw: "default", fish_rarity={})),
             patch.object(cf_mod, "ensure_fishing_rod_equipped", return_value=True),
             patch.object(cf_mod, "dismiss_fishing_blocking_popup", return_value=(False, None)),
@@ -381,7 +380,7 @@ class TestSmoothTurnStallStreakAndBackoff(unittest.TestCase):
             patch.object(action, "_walk_guarded", side_effect=_fake_walk),
             patch.object(action, "_smooth_turn_around", side_effect=_fake_smooth),
             patch.object(action, "_turn_around", side_effect=_fake_turn_around),
-            patch("maapetit.agent.telemetry.record_task_metrics"),
+            patch("maapetit.agent.performance.record_task_metrics"),
         )
         with ExitStack() as stack:
             for cm in patches:
@@ -847,7 +846,6 @@ class TestMapReturnAndCancelTracking(unittest.TestCase):
             ),
             patch.object(cf_mod, "CoastalVision", return_value=SimpleNamespace(reticle_ready=True)),
             patch.object(cf_mod, "FoodVision", return_value=SimpleNamespace(ready=False)),
-            patch.object(cf_mod, "CoastalSampleCollector", return_value=MagicMock()),
             patch.object(cf_mod, "FishingSessionTracker", return_value=SimpleNamespace(finish=lambda *a, **kw: None, try_detect_account=lambda *a, **kw: "default", fish_rarity={})),
             patch.object(cf_mod, "ensure_fishing_rod_equipped", return_value=True),
             patch.object(cf_mod, "pitch_to_top_down"),
@@ -856,7 +854,7 @@ class TestMapReturnAndCancelTracking(unittest.TestCase):
             patch.object(cf_mod, "detect_ocean_side", return_value=None),
             patch.object(cf_mod, "return_to_coast_via_map") as m_map_ret,
             patch.object(cf_mod, "recover_position", return_value=False) as recover,
-            patch("maapetit.agent.telemetry.record_task_metrics"),
+            patch("maapetit.agent.performance.record_task_metrics"),
         ):
             for params in ({}, {"auto_recover": False}, {"auto_recover": "false"},
                            {"patrol_only": True, "auto_recover": True}):

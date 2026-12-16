@@ -83,9 +83,9 @@ class ReleaseCardTests(unittest.TestCase):
         self.assertEqual(shown, 2)
         self.assertEqual(parsed.omitted_items, 2)
 
-    def test_parse_upstream_format_latest_published(self):
-        # Personal releases use releases/ notes; this renderer is retained for upstream-format inputs.
-        parsed = card.parse_changelog_section(SAMPLE_CHANGELOG)
+    def test_parse_real_changelog_latest_published(self):
+        text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8-sig")
+        parsed = card.parse_changelog_section(text)
         self.assertTrue(parsed.version)
         self.assertNotEqual(parsed.version, "待发布")
         self.assertGreater(parsed.total_items, 0)

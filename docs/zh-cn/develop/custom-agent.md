@@ -117,7 +117,7 @@ import maapetit.agent.recognition.demo_badge
 
 ### 第五步：声明任务、选项与双语词条
 
-1. 在对应的 `tasks/*.json` 分片（如日常类放入 `tasks/Routine.json`；若新建了 `tasks/Demo.json` 则必须将其路径追加到根目录 `interface.json` 的 `import` 数组）中声明 `option` 与 `task`：
+1. 在对应的 `tasks/*.json` 分片（已有钓鱼参数使用 `tasks/Fishing.json`；若新建了 `tasks/Demo.json` 则必须将其路径追加到根目录 `interface.json` 的 `import` 数组）中声明 `option` 与 `task`：
 
 ```json
 {

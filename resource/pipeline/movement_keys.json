@@ -1,0 +1,47 @@
+{
+  "MaaPetit_Key_Forward": {
+    "recognition": "DirectHit",
+    "action": "Custom",
+    "custom_action": "PressConfiguredKeyAction",
+    "custom_action_param": {
+      "action": "forward",
+      "key": "w"
+    }
+  },
+  "MaaPetit_Key_Backward": {
+    "recognition": "DirectHit",
+    "action": "Custom",
+    "custom_action": "PressConfiguredKeyAction",
+    "custom_action_param": {
+      "action": "backward",
+      "key": "s"
+    }
+  },
+  "MaaPetit_Key_Left": {
+    "recognition": "DirectHit",
+    "action": "Custom",
+    "custom_action": "PressConfiguredKeyAction",
+    "custom_action_param": {
+      "action": "left",
+      "key": "a"
+    }
+  },
+  "MaaPetit_Key_Right": {
+    "recognition": "DirectHit",
+    "action": "Custom",
+    "custom_action": "PressConfiguredKeyAction",
+    "custom_action_param": {
+      "action": "right",
+      "key": "d"
+    }
+  },
+  "MaaPetit_Key_Sprint": {
+    "recognition": "DirectHit",
+    "action": "Custom",
+    "custom_action": "PressConfiguredKeyAction",
+    "custom_action_param": {
+      "action": "sprint",
+      "key": "MouseRight"
+    }
+  }
+}

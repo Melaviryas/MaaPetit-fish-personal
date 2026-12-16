@@ -470,6 +470,64 @@ class McpReadManualTests(unittest.TestCase):
 
 
 
+class McpRequestTests(unittest.TestCase):
+    def test_invalid_requests_do_not_interrupt_the_stdio_session(self):
+        import subprocess
+        import sys
+
+        messages = [
+            None, 123, ["id"], {"method": "notifications/initialized"},
+            {"id": 1, "method": "tools/call", "params": "bad"},
+            {"id": 2, "method": "tools/call", "params": {"name": ["list_tasks"]}},
+            {"id": 3, "method": "tools/call", "params": {"name": "list_tasks", "arguments": []}},
+            {"id": 4, "method": "tools/call", "params": {
+                "name": "get_task_options", "arguments": {"task": ["claim_mail"]},
+            }},
+            {"id": 5, "method": "unknown"},
+            {"id": 6, "method": "tools/call", "params": {"name": "list_tasks"}},
+            {"id": "last", "method": "ping"},
+        ]
+        lines = [
+            json.dumps({"jsonrpc": "2.0", **message} if isinstance(message, dict) else message)
+            for message in messages
+        ]
+        result = subprocess.run(
+            [sys.executable, "-m", "maapetit.mcp"], cwd=ROOT,
+            input="\n".join(lines) + "\n", capture_output=True, encoding="utf-8", timeout=15,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        replies = [json.loads(line) for line in result.stdout.splitlines()]
+        self.assertEqual([reply["id"] for reply in replies], [1, 2, 3, 4, 5, 6, "last"])
+        self.assertEqual(replies[0]["error"]["code"], -32602)
+        for reply in replies[1:4]:
+            self.assertTrue(reply["result"]["isError"], reply)
+        self.assertEqual(replies[4]["error"]["code"], -32601)
+        self.assertFalse(replies[5]["result"]["isError"])
+        self.assertEqual(replies[6]["result"], {})
+
+    def test_optional_null_arguments_keep_their_defaults(self):
+        for name, arguments in (
+            ("read_manual", {"section": None}),
+            ("get_task_options", {"task": "fishing_coastal", "page": None}),
+        ):
+            with self.subTest(name=name):
+                result = mcp_server.handle({
+                    "method": "tools/call", "params": {"name": name, "arguments": arguments},
+                })
+                self.assertFalse(result["isError"], result)
+
+    def test_invalid_task_name_is_rejected_before_a_write_tool_runs(self):
+        with mock.patch.object(mcp_server, "ALLOW_WRITE", True), \
+             mock.patch.object(mcp_server, "writable_config") as writable:
+            result = mcp_server.handle({
+                "method": "tools/call",
+                "params": {"name": "add_task", "arguments": {"page": "默认", "task": {}}},
+            })
+        writable.assert_not_called()
+        self.assertTrue(result["isError"])
+        self.assertIn("task", result["content"][0]["text"])
+
+
 class McpProcessAndDeveloperGuardTests(unittest.TestCase):
     def test_linux_running_detects_maapetit_and_mxu_in_proc(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -532,8 +590,25 @@ class McpProcessAndDeveloperGuardTests(unittest.TestCase):
         # Missing /proc fails closed
         self.assertTrue(mcp_server._linux_running(Path("/nonexistent_proc_dir_xyz")))
 
+    def test_windows_running_handles_localized_tasklist_output_as_bytes(self):
+        no_match = "信息: 没有运行的任务匹配指定标准。\r\n".encode("gbk")
+        with (
+            mock.patch.object(mcp_server.os, "name", "nt"),
+            mock.patch.object(mcp_server.subprocess, "CREATE_NO_WINDOW", 0, create=True),
+            mock.patch.object(mcp_server.subprocess, "run") as run,
+        ):
+            run.return_value = mock.Mock(returncode=0, stdout=no_match)
+            self.assertFalse(mcp_server.running())
+            self.assertFalse(run.call_args.kwargs.get("text"))
+
+            run.return_value.stdout = b"MaaPetit.exe             1234 Console    1    80,000 K\r\n"
+            self.assertTrue(mcp_server.running())
+
+            run.return_value.stdout = b""
+            self.assertTrue(mcp_server.running())
+
     def test_windows_running_fails_closed_on_nonzero_exit(self):
-        fake_res = mock.Mock(returncode=1, stdout="")
+        fake_res = mock.Mock(returncode=1, stdout=b"Access denied")
         with mock.patch.object(mcp_server.os, "name", "nt"), \
              mock.patch.object(mcp_server.subprocess, "run", return_value=fake_res), \
              mock.patch.object(mcp_server.subprocess, "CREATE_NO_WINDOW", 0, create=True):
@@ -565,7 +640,7 @@ class McpProcessAndDeveloperGuardTests(unittest.TestCase):
             self.assertIn("dark", saved)
             self.assertEqual(mcp_server.read_json(config), original)
 
-    def test_retired_webhooks_are_removed_from_live_and_backup_configs(self):
+    def test_archived_notification_bindings_are_preserved_only_in_live_config(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             path = root / "mxu-MaaPetit.json"
@@ -579,10 +654,8 @@ class McpProcessAndDeveloperGuardTests(unittest.TestCase):
             path.write_text(json.dumps(config), encoding="utf-8")
             with mock.patch.multiple(mcp_server, ROOT=root, CONFIG=path, BACKUPS=root / "ai-backups"):
                 backup = root / mcp_server.save_config(config)
-            for source in (path, backup):
-                self.assertEqual(mcp_server.read_json(source)["settings"], {
-                    "externalNotification": {"delivery": {"enable": False}, "configs": []},
-                })
+            self.assertEqual(mcp_server.read_json(path), config)
+            self.assertEqual(mcp_server.read_json(backup)["settings"], {})
 
     def test_visible_blocks_developer_only_and_route_test_tasks(self):
         self.assertFalse(mcp_server.visible({"name": "x", "group": ["daily"], "developer_only": True}))
@@ -602,7 +675,7 @@ class McpProcessAndDeveloperGuardTests(unittest.TestCase):
                     "id": "default",
                     "name": "默认配置",
                     "tasks": [
-                        {"id": "1", "taskName": "claim_mail", "enabled": True, "optionValues": {}},
+                        {"id": "1", "taskName": "fishing_coastal", "enabled": True, "optionValues": {}},
                         {"id": "2", "taskName": "daily_routine", "enabled": False, "optionValues": {}},
                     ],
                 }],
@@ -618,7 +691,7 @@ class McpProcessAndDeveloperGuardTests(unittest.TestCase):
                 self.assertEqual(running_mock.call_count, 1)
                 self.assertTrue(status["can_write"])
                 page_tasks = [t["task"] for t in status["pages"][0]["tasks"]]
-                self.assertIn("claim_mail", page_tasks)
+                self.assertIn("fishing_coastal", page_tasks)
                 self.assertNotIn("daily_routine", page_tasks)
 
                 original_bytes = cfg_path.read_bytes()

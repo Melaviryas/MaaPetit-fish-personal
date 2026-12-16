@@ -1031,7 +1031,6 @@ class TestFishingAndStartGameNetworkIntegration(unittest.TestCase):
             patch.object(bf_mod, "CoastalVision", return_value=SimpleNamespace(reticle_ready=True)),
             patch.object(bf_mod, "DialogueDetector", return_value=SimpleNamespace()),
             patch.object(bf_mod, "FoodVision", return_value=SimpleNamespace(ready=False)),
-            patch.object(bf_mod, "CoastalSampleCollector", return_value=SimpleNamespace(submit=Mock(), finish=Mock())),
             patch.object(bf_mod, "BazaarBridgeLocalizer", return_value=SimpleNamespace(ready=True)),
             patch.object(bf_mod.NetworkReconnectGuard, "from_context", return_value=fake_guard),
             patch.object(bf_mod, "FishingSessionTracker", return_value=tracker),
@@ -1042,7 +1041,7 @@ class TestFishingAndStartGameNetworkIntegration(unittest.TestCase):
             patch.object(action, "_navigate_to_spot", side_effect=navigate_to_spot),
             patch.object(action, "_fish_current_spot", fish_current_spot),
             patch.object(action, "_cross_bridge_to_opposite_bank", cross_bridge),
-            patch("maapetit.agent.telemetry.record_task_metrics"),
+            patch("maapetit.agent.performance.record_task_metrics"),
         ]
         if estimate_pose is not None:
             patches.append(patch.object(action, "_estimate_pose", return_value=estimate_pose))

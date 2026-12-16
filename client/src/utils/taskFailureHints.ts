@@ -9,14 +9,6 @@ export function taskFailureHintKey(entryName: string) {
   switch (entryName) {
     case '__MXU_PRETASK__start_game':
       return 'taskRuntime.failureHints.start_game';
-    case 'daily_routine':
-      return 'taskRuntime.failureHints.daily_routine';
-    case 'crop_market_check':
-      return 'taskRuntime.failureHints.crop_market_check';
-    case 'galactic_bazaar_daily':
-      return 'taskRuntime.failureHints.galactic_bazaar_daily';
-    case 'fishing_spot':
-      return 'taskRuntime.failureHints.fishing_spot';
     default:
       return null;
   }

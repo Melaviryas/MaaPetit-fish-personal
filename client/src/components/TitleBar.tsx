@@ -6,7 +6,9 @@ import { useShallow } from 'zustand/react/shallow';
 import { getInterfaceLangKey } from '@/i18n';
 import { loadIconAsDataUrl } from '@/services/contentResolver';
 import { flushFileLogs, loggers } from '@/utils/logger';
-import { hasCustomTitleBar } from './TopBarUpdateIndicator';
+function hasCustomTitleBar(): boolean {
+  return isTauri() && /windows|win32|win64/i.test(navigator.userAgent);
+}
 import { isTauri } from '@/utils/paths';
 
 // 平台类型

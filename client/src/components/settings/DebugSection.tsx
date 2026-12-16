@@ -1,3 +1,4 @@
+import { command } from '@/services/hostClient';
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RefreshCw, RotateCcw } from 'lucide-react';
@@ -34,7 +35,6 @@ const DEBUG_OVERLAY_POSITIONS: readonly DebugOverlayPosition[] = [
   'bottom-right',
 ];
 
-
 export function DebugSection() {
   const { t } = useTranslation();
   const {
@@ -53,9 +53,6 @@ export function DebugSection() {
     instances,
     logRetentionDays,
     setLogRetentionDays,
-    downloadStatus,
-    installStatus,
-    downloadSavePath,
   } = useAppStore(
     useShallow((state) => ({
       projectInterface: state.projectInterface,
@@ -73,9 +70,6 @@ export function DebugSection() {
       instances: state.instances,
       logRetentionDays: state.logRetentionDays,
       setLogRetentionDays: state.setLogRetentionDays,
-      downloadStatus: state.downloadStatus,
-      installStatus: state.installStatus,
-      downloadSavePath: state.downloadSavePath,
     })),
   );
   const explorationActive = useExplorationStore(
@@ -92,14 +86,11 @@ export function DebugSection() {
   const [loadingStorage, setLoadingStorage] = useState(false);
 
   const logsInUse = instances.some((instance) => instance.isRunning) || explorationActive;
-  const cacheInUse = downloadStatus === 'downloading' || installStatus === 'installing';
 
   const refreshStorageUsage = useCallback(async () => {
-    if (!isTauri()) return;
     setLoadingStorage(true);
     try {
-      const report = await invoke<StorageUsageReport>('get_storage_usage', {
-        pendingUpdatePath: downloadSavePath || null,
+      const report = await command<StorageUsageReport>('get_storage_usage', '/storage/usage', {
       });
       setStorageUsage(report);
     } catch (error) {
@@ -107,7 +98,7 @@ export function DebugSection() {
     } finally {
       setLoadingStorage(false);
     }
-  }, [downloadSavePath]);
+  }, []);
 
   useEffect(() => {
     void refreshStorageUsage();
@@ -118,7 +109,7 @@ export function DebugSection() {
     setConfirmClearLogs(false);
     setClearingLogs(true);
     try {
-      await invoke<number>('clear_log_files', {
+      await command<number>('clear_log_files', '/storage/logs', {
         excludeFileName: getCurrentLogFileName(),
         confirmed: true,
       });
@@ -133,13 +124,12 @@ export function DebugSection() {
   };
 
   const handleClearCache = async () => {
-    if (clearingCache || cacheInUse) return;
+    if (clearingCache) return;
     setConfirmClearCache(false);
     setClearingCache(true);
     try {
-      const result = await invoke<CacheCleanupResult>('cleanup_cache_artifacts', {
-        pendingUpdatePath: downloadSavePath || null,
-        forceManual: true,
+      const result = await command<CacheCleanupResult>('cleanup_cache_artifacts', '/storage/cleanup', {
+        confirmed: true,
       });
       const freedText = formatStorageBytes(result.freedBytes);
       if (result.freedBytes > 0 && result.webviewCleanupScheduled) {
@@ -277,7 +267,6 @@ export function DebugSection() {
     <section id="section-debug" className="space-y-4">
       <h2 className="text-base font-bold text-text-primary">{t('debug.title')}</h2>
 
-
       {/* 版本、系统与路径信息 */}
       <div className="mp-card">
         <div className="mp-card-head">
@@ -361,7 +350,6 @@ export function DebugSection() {
       <div className="mp-card">
         <div className="mp-card-head">
           <h3 className="mp-card-title">{t('debug.storageUsageTitle')}</h3>
-          {tauriRuntime && (
             <button
               type="button"
               onClick={() => void refreshStorageUsage()}
@@ -371,7 +359,7 @@ export function DebugSection() {
               <RefreshCw className={`w-3.5 h-3.5 ${loadingStorage ? 'animate-spin' : ''}`} />
               <span>{t('debug.storageUsageRefresh')}</span>
             </button>
-          )}
+
         </div>
 
         <div className="mp-set-row">
@@ -391,24 +379,22 @@ export function DebugSection() {
                   }
                 />
               </div>
-              {tauriRuntime && (
                 <span className="mp-pill mp-pill-neutral font-mono tabular-nums">
                   {storageUsage ? formatStorageBytes(storageUsage.logsBytes) : '—'}
                 </span>
-              )}
+
             </div>
           </div>
           <div className="mp-set-row-right">
             <button
               type="button"
               onClick={handleExportLogs}
-              disabled={!tauriRuntime || (exportModal.show && exportModal.status === 'exporting')}
-              title={!tauriRuntime ? t('common.desktopOnly') : t('debug.exportLogs')}
+              disabled={(exportModal.show && exportModal.status === 'exporting')}
+              title={t('debug.exportLogs')}
               className="mp-btn mp-btn-sm disabled:opacity-45 disabled:cursor-not-allowed"
             >
               {t('debug.exportLogs')}
             </button>
-            {tauriRuntime && (
               <button
                 type="button"
                 onClick={() => setConfirmClearLogs(true)}
@@ -418,11 +404,10 @@ export function DebugSection() {
               >
                 {t('debug.clearLogFiles')}
               </button>
-            )}
+
           </div>
         </div>
 
-        {tauriRuntime && (
           <>
             <div className="mp-set-row">
               <div className="mp-set-row-left">
@@ -447,8 +432,8 @@ export function DebugSection() {
                 <button
                   type="button"
                   onClick={() => setConfirmClearCache(true)}
-                  disabled={clearingCache || cacheInUse}
-                  title={cacheInUse ? t('debug.clearCacheBusy') : t('debug.clearCache')}
+                  disabled={clearingCache}
+                  title={t('debug.clearCache')}
                   className="mp-btn mp-btn-sm disabled:opacity-45"
                 >
                   {t('debug.clearCache')}
@@ -456,7 +441,7 @@ export function DebugSection() {
               </div>
             </div>
 
-            {storageUsage && storageUsage.webviewRuntimeBytes > 0 && (
+            {tauriRuntime && storageUsage && storageUsage.webviewRuntimeBytes > 0 && (
               <div className="mp-set-row">
                 <div className="mp-set-row-left">
                   <div className="flex flex-wrap items-center gap-2">
@@ -524,7 +509,7 @@ export function DebugSection() {
               </div>
             </div>
           </>
-        )}
+
       </div>
 
       {/* 开发者调试开关 */}
@@ -549,6 +534,20 @@ export function DebugSection() {
 
             {debugOverlay.enabled && (
               <div className="px-4 py-4 border-t border-border bg-bg-canvas space-y-4 text-xs">
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-semibold text-text-primary">
+                      {t('settings.overlayAntiCapture')}
+                    </span>
+                    <HelpTip alwaysVisible content={t('settings.overlayAntiCaptureHint')} />
+                  </div>
+                  <SwitchButton
+                    ariaLabel={t('settings.overlayAntiCapture')}
+                    value={debugOverlay.antiCapture}
+                    onChange={(v) => setDebugOverlay({ antiCapture: v })}
+                  />
+                </div>
+
                 {/* 显示时机 */}
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="font-semibold text-text-primary">
@@ -746,7 +745,7 @@ export function DebugSection() {
         confirmText={t('common.confirm')}
         cancelText={t('common.cancel')}
         destructive
-        confirmDisabled={clearingCache || cacheInUse}
+        confirmDisabled={clearingCache}
         onConfirm={handleClearCache}
         onCancel={() => setConfirmClearCache(false)}
       />

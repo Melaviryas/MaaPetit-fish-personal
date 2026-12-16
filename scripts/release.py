@@ -24,13 +24,15 @@ import zipfile
 from typing import Literal
 
 from changelog_fragments import validate_fragments
+from personal_runtime_policy import verify_frontend_bundle, verify_runtime_sources, verify_staged_runtime
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / ".build" / "downloads"
-SOURCE_DIRS = ("src", "ai", "client", "resource", "tasks", "options", "docs", "build", "scripts", "tests", "licenses", "changelog.d", ".github")
-SOURCE_FILES = ("interface.json", ".gitignore", ".gitattributes", ".node-version",
+SOURCE_DIRS = ("src", "ai", "client", "resource", "tasks", "options", "docs", "build", "scripts", "tests", "licenses", "changelog.d", "releases", ".github")
+SOURCE_FILES = ("interface.json", "ver0.6.0.txt", ".gitignore", ".gitattributes", ".node-version",
                 ".python-version", "rust-toolchain.toml", "pyproject.toml", "uv.lock",
-                "AGENTS.md", "README.md", "README.en.md", "CHANGELOG.md",
+                "AGENTS.md", "requirements.macos.txt", "requirements.macos.lock",
+                "README.md", "README.en.md", "CHANGELOG.md",
                 "THIRD_PARTY_NOTICES.md", "LICENSE", "LICENSE.md")
 RUNTIME_DIRS = ("ai", "resource", "tasks", "options")
 GENERATED_DIRS = {"node_modules", "target", "dist", "__pycache__", ".git", "schemas", ".cloudflare", ".wrangler"}
@@ -151,6 +153,7 @@ def verify_source():
             raise ValueError(f"Missing interface language file [{lang}]: {lang_path}")
     validate_fragments(ROOT)
     files = list(source_files())
+    verify_runtime_sources(ROOT, files)
     for path in files:
         # TypeScript config files use JSONC and are checked by the frontend build.
         if path.suffix == ".json" and not path.name.startswith("tsconfig"):
@@ -225,8 +228,16 @@ def _is_native_library(path: Path) -> bool:
 
 
 def copy_runtime_assets(output: Path) -> None:
+    # Keep dormant upstream task definitions as source fixtures only.
+    imports = read_json(ROOT / "interface.json")["import"]
     for directory in RUNTIME_DIRS:
-        shutil.copytree(ROOT / directory, output / directory, ignore=runtime_ignored)
+        if directory in ("tasks", "options"):
+            for path in imports:
+                if path.startswith(directory + "/"):
+                    (output / directory).mkdir(exist_ok=True)
+                    shutil.copy2(ROOT / path, output / path)
+        else:
+            shutil.copytree(ROOT / directory, output / directory, ignore=runtime_ignored)
     shutil.copy2(ROOT / "interface.json", output / "interface.json")
     if (ROOT / "licenses").is_dir():
         shutil.copytree(ROOT / "licenses", output / "licenses", dirs_exist_ok=True)
@@ -309,8 +320,7 @@ def stage_maafw_from_wheels(site_packages: Path, output: Path, maafw_ver: str) -
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(license_matches[0], dest)
 
-    # This inventory is read only after a client-side library load failure.
-    # Keeping it beside the native libraries also lets incremental updates replace it.
+    # A local library load failure uses this adjacent integrity inventory.
     framework_files = {
         path.name: {"size": path.stat().st_size, "sha256": sha256(path)}
         for path in sorted(maafw_dir.iterdir())
@@ -355,6 +365,7 @@ def prepare(output: Path, *, verify: bool = True, clean: bool = False) -> Path:
 
 def verify_runtime(output: Path):
     output = output.resolve()
+    verify_staged_runtime(output)
     # Importing main registers actions/recognitions; it does not start the socket server or control the game.
     check = """
 import pathlib
@@ -497,7 +508,6 @@ def collect_dependency_licenses(output: Path):
 
 # Repo files outside client/ embedded into mxu.exe via Rust include_str!() at build time.
 CLIENT_EMBEDDED_INPUTS = (
-    "build/update-mirrors.json",
     "resource/data/diagnostic_images.json",
 )
 
@@ -549,10 +559,12 @@ def validate_client_cache(cache_dir: Path) -> tuple[Path, Path]:
     exe_path = cache_dir / "mxu.exe"
     licenses_dir = cache_dir / "licenses/dependencies"
     meta_path = cache_dir / "meta.json"
-    for required in (exe_path, licenses_dir / "index.json", meta_path):
+    for required in (exe_path, cache_dir / "maapetitd.exe", licenses_dir / "index.json", meta_path):
         if not required.is_file():
             raise ValueError(f"Client cache missing {required.name}: {required}")
     meta = read_json(meta_path)
+    if meta.get("runtime_policy") != "personal-local-diagnostics-v1":
+        raise ValueError("Client cache is older than the personal runtime policy; rebuild the client")
     expected_version = expected_client_version()
     if meta.get("client_version") != expected_version:
         raise ValueError(f"Client cache version mismatch: cached {meta.get('client_version')} != {expected_version}")
@@ -567,8 +579,10 @@ def save_client_cache(cache_dir: Path, executable: Path, licenses_dir: Path) -> 
         shutil.rmtree(cache_dir)
     cache_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(executable, cache_dir / "mxu.exe")
+    shutil.copy2(executable.with_name("maapetitd.exe"), cache_dir / "maapetitd.exe")
     shutil.copytree(licenses_dir, cache_dir / "licenses/dependencies")
     meta = {
+        "runtime_policy": "personal-local-diagnostics-v1",
         "client_version": expected_client_version(),
         "embedded_inputs": client_embedded_input_hashes(),
     }
@@ -590,10 +604,10 @@ def staged_release_files(stage_dir: Path) -> list[Path]:
         p for p in stage_root.rglob("*")
         if p.is_file()
         and not p.is_symlink()
-        and p.relative_to(stage_root).parts[0].lower() not in {"debug", "cache", "config", "logs"}
+        and p.relative_to(stage_root).parts[0].lower() not in {"debug", "debug_exports", "cache", "config", "logs"}
         and "__pycache__" not in p.relative_to(stage_root).parts
         and p.resolve().is_relative_to(stage_root)
-        and p.suffix.lower() not in GENERATED_SUFFIXES
+        and p.suffix.lower() != ".pdb"
         and not is_local_helper(p, root=stage_root)
     )
 
@@ -604,7 +618,23 @@ def nsis_string(value: str) -> str:
     return value.replace("$", "$$").replace('"', '$\\"')
 
 
-def build_installer(stage_dir: Path, version: str, output_exe: Path, *, makensis_path: Path | None = None) -> Path:
+def resolve_installer_project(stage_dir: Path, project: str | None = None) -> str:
+    candidate: str | None = project
+    if candidate is None:
+        interface_path = stage_dir / "interface.json"
+        if interface_path.is_file():
+            raw_name = read_json(interface_path).get("name")
+            if isinstance(raw_name, str) and raw_name != "":
+                candidate = raw_name
+    if isinstance(candidate, str) and any(
+        ord(c) < 32 or ord(c) == 127 or c in {'"', "'", "`", "\\"} for c in candidate
+    ):
+        raise ValueError(f"Invalid installer project name: {candidate!r}")
+    return candidate.strip() if isinstance(candidate, str) and candidate.strip() else "MaaPetit"
+
+
+def build_installer(stage_dir: Path, version: str, output_exe: Path, *,
+                    makensis_path: Path | None = None, project: str | None = None) -> Path:
     compiler = makensis_path or find_makensis()
     if compiler is None:
         raise FileNotFoundError("NSIS 3 makensis.exe not found; set MAAPETIT_MAKENSIS or use --installer skip")
@@ -613,6 +643,7 @@ def build_installer(stage_dir: Path, version: str, output_exe: Path, *, makensis
     stage_dir = stage_dir.resolve()
     if not (stage_dir / "MaaPetit.exe").is_file():
         raise ValueError("Installer input must contain MaaPetit.exe at its root")
+    app_project = resolve_installer_project(stage_dir, project)
     output_exe = output_exe.resolve()
     output_exe.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="maapetit-installer-") as temp:
@@ -635,6 +666,7 @@ def build_installer(stage_dir: Path, version: str, output_exe: Path, *, makensis
         install_include.write_text("\n".join(install_lines) + "\n", encoding="utf-8-sig")
         uninstall_include.write_text("\n".join(uninstall_lines) + "\n", encoding="utf-8-sig")
         command = [str(compiler), "/INPUTCHARSET", "UTF8", f"/DAPP_VERSION={version}",
+                   f"/DAPP_PROJECT={nsis_string(app_project)}",
                    f"/DOUTPUT_FILE={output_exe}", f"/DINSTALL_FILES={install_include}",
                    f"/DUNINSTALL_FILES={uninstall_include}",
                    f"/DAPP_ICON={ROOT / 'client/src-tauri/icons/icon.ico'}",
@@ -686,7 +718,9 @@ def verify_personal_changelog(archive: Path, source: Path) -> None:
 
 
 def package(executable: Path, *, client_cache: Path | None = None, save_cache: Path | None = None,
-            installer_mode: Literal["auto", "required", "skip"] = "auto"):
+            installer_mode: Literal["auto", "required", "skip"] = "auto",
+            signing_key_pem: str | None = None) -> None:
+    signing_key = signing_key_pem if signing_key_pem is not None else os.environ.get("INTEGRITY_SIGNING_KEY", "")
     if installer_mode not in {"auto", "required", "skip"}:
         raise ValueError("Invalid installer mode")
     compiler = None if installer_mode == "skip" else find_makensis()
@@ -698,11 +732,14 @@ def package(executable: Path, *, client_cache: Path | None = None, save_cache: P
     elif not executable.is_file():
         raise FileNotFoundError(f"Build the desktop client first: {executable}")
     files = verify_source()
+    verify_frontend_bundle(ROOT / "client/dist")
     version = read_json(ROOT / "interface.json")["version"]
     stage = ROOT / ".build/staging" / uuid.uuid4().hex
     try:
         stage = prepare(stage, verify=False)
         shutil.copy2(executable, stage / "MaaPetit.exe")
+        shutil.copy2(executable.with_name("maapetitd.exe"), stage / "maapetitd.exe")
+        verify_staged_runtime(stage)
         if cached_licenses is not None:
             shutil.copytree(cached_licenses, stage / "licenses/dependencies", dirs_exist_ok=True)
             print(f"Reused verified prebuilt desktop client cache: {client_cache}", flush=True)
@@ -711,8 +748,24 @@ def package(executable: Path, *, client_cache: Path | None = None, save_cache: P
             if save_cache is not None:
                 save_client_cache(save_cache, executable, stage / "licenses/dependencies")
                 print(f"Saved prebuilt desktop client cache: {save_cache}", flush=True)
+        _build_dir = str(ROOT / "build")
+        if _build_dir not in sys.path:
+            sys.path.insert(0, _build_dir)
+        import integrity_manifest as gim
+        manifest_path, _ = gim.generate_and_sign(
+            stage,
+            platform="windows-x86_64",
+            version=version,
+            client_version=expected_client_version(ROOT),
+            signing_key_pem=signing_key,
+        )
         # Runtime checks produce logs; only selected release files enter the archive.
         release_files = staged_release_files(stage)
+        stage_resolved = stage.resolve()
+        gim.assert_archive_covers_manifest(
+            manifest_path,
+            (p.relative_to(stage_resolved).as_posix() for p in release_files),
+        )
         out = ROOT / "artifacts"
         binary_zip = out / f"MaaPetit-v{version}-win-x86_64.zip"
         source_zip = out / f"MaaPetit-v{version}-source.zip"
@@ -772,11 +825,13 @@ def main():
     elif args.command == "installer":
         print(f"Installer: {installer_from_input(args.input, args.output)}", flush=True)
     else:
+        signing_key = os.environ.pop("INTEGRITY_SIGNING_KEY", "")
         package(
             args.executable.resolve(),
             client_cache=args.client_cache.resolve() if args.client_cache else None,
             save_cache=args.save_client_cache.resolve() if args.save_client_cache else None,
             installer_mode=args.installer,
+            signing_key_pem=signing_key,
         )
 
 

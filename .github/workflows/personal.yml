@@ -1,8 +1,8 @@
 name: Personal Windows x64
 on:
   push:
-    branches: ['main', 'personal-v0.5.4']
-    paths: ['interface.json', 'src/**', 'client/**', 'tests/**', 'scripts/**', '.github/workflows/personal.yml']
+    branches: ['main', 'personal-v0.6.0']
+    paths: ['interface.json', 'tasks/**', 'options/**', 'resource/**', 'releases/**', 'README.md', 'CHANGELOG.md', 'ver*.txt', 'src/**', 'client/**', 'tests/**', 'scripts/**', '.github/workflows/personal.yml']
   workflow_dispatch:
     inputs:
       publish:
@@ -21,6 +21,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --frozen
+      - run: uv run --frozen python scripts/release.py check
       - run: uv run --frozen ty check
       - name: Install CJK fonts for release-card regression
         run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
@@ -63,7 +64,7 @@ jobs:
           $zip = Get-ChildItem artifacts/*win*x86_64.zip
           if ($zip.Count -ne 1) { throw "Expected one ZIP" }
           Expand-Archive $zip.FullName -DestinationPath .build/verify
-          foreach ($part in @("MaaPetit.exe","interface.json","python.exe","fish_det.onnx","inland_seg.onnx","inland_seg_v6.onnx")) {
+          foreach ($part in @("MaaPetit.exe","interface.json","python.exe","fish_det.onnx","inland_seg.onnx","inland_seg_v6.onnx","inland_seg_v4.onnx","maapetitd.exe","pythonw.exe","coastal_seg.onnx","reticle_cls.onnx","fish_window.py","test_and_logs_bridge.py")) {
             if (!(Get-ChildItem .build/verify -Recurse -File -Filter $part)) { throw "Missing $part" }
           }
           $version = (Get-Content interface.json -Raw | ConvertFrom-Json).version
@@ -97,14 +98,12 @@ jobs:
           package="MaaPetit-fish-personal-v${version}-win-x64.zip"
           test -f "$package" && test -f "releases/v${version}.md"
           sha256sum "$package" > SHA256SUMS
-          test "$version" = "0.5.4"
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
-            test "$latest" = "$GITHUB_SHA" || { echo "A newer candidate superseded this build"; exit 0; }
-          fi
+          test "$version" = "0.6.0"
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          test "$latest" = "$GITHUB_SHA" || { echo "A newer candidate superseded this build"; exit 0; }
           tag="v${version}"
           if gh release view "$tag" >/dev/null 2>&1; then echo "Release $tag already exists"; exit 0; fi
-          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "MaaPetit-fish-personal v${version} Windows 测试版（单白线往返）" --notes-file "releases/v${version}.md" "$package" SHA256SUMS
+          gh release create "$tag" --target "$GITHUB_SHA" --latest \
+            --title "MaaPetit-fish-personal v${version} Windows 测试版（beta.8 个人版）" --notes-file "releases/v${version}.md" "$package" SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,3 +1,4 @@
+import { usePersonalNotices } from '@/services/personalNotice';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -6,10 +7,12 @@ import { subscribeRadiantCatch } from '@/services/radiantCatchEventService';
 const AURORA_DURATION_MS = 8_400;
 
 export function RadiantCatchAurora() {
+  const { local } = usePersonalNotices();
   const [pulseKey, setPulseKey] = useState<number | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    if (!local) { setPulseKey(null); return; }
     const unsubscribe = subscribeRadiantCatch(() => {
       if (document.visibilityState !== 'visible') return;
       setPulseKey((current) => (current ?? 0) + 1);
@@ -24,9 +27,9 @@ export function RadiantCatchAurora() {
       unsubscribe();
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, []);
+  }, [local]);
 
-  if (pulseKey === null) return null;
+  if (!local || pulseKey === null) return null;
 
   return createPortal(
     <div

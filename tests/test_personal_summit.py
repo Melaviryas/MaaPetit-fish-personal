@@ -48,18 +48,11 @@ def test_stall_guard():
     assert [g.observe(plan,t,True,0) for t in (0,2,3,5)]==['track','correct','track','stop']
 
 
-def test_unlimited_spot():
-    t=[0.]
-    policy=parse_fishing_stop_policy({'fish_personal':True,'no_catch_stop_minutes':1},mode='spot')
-    assert not policy.uses_legacy_cast_cap
-    ctrl=FishingStopController(policy,now_fn=lambda:t[0])
-    ctrl.start()
-    t[0]=50
-    ctrl.note_catch()
-    t[0]=90
-    assert ctrl.check(1) is None
-    t[0]=111
-    assert ctrl.check(1)
+def test_no_standalone_spot():
+    import json
+    from pathlib import Path
+    tasks = json.loads((Path(__file__).parents[1] / "tasks" / "Fishing.json").read_text())
+    assert all(t["name"] != "fishing_spot" for t in tasks["task"])
 
 
 def test_repeated_end_does_not_walk_past_marker():

@@ -33,15 +33,16 @@ export function drawHud(style:number,width:number,run?:Summary){
 }
 export async function hudFrame(){
  const hud=read('hud'), options=useAppStore.getState().fishingOverlay;
- const image=drawHud(Number(hud.style)||0,Number(hud.size)||350,useRuns.getState().runs[0]).split(',')[1];
- return {image,opacity:options.opacity/100,locked:options.clickThroughLocked,capture:hud.capture!==false,pin:true};
+ const image=drawHud(Number(hud.style)||0,Number(hud.size)||350,useRuns.getState().runs.find(r=>!r.settings.test_mode)).split(',')[1];
+ return {image,opacity:options.opacity/100,locked:options.clickThroughLocked,capture:!options.antiCapture,pin:true};
 }
 export function HudSettings(){
  const [hud,refresh]=useState(()=>read('hud'));
  const pref=useAppStore(s=>s.fishingOverlay),update=useAppStore(s=>s.setFishingOverlay);
- const set=(patch:Values)=>{const next={...hud,...patch};save('hud',next);refresh(next)};
+ const set=(patch:Values)=>{const next={...hud,...patch};save('hud',next);refresh(next);window.dispatchEvent(new Event('fish-hud-style'))};
  const sample={name:'直线折返',count:12,priced:12,revenue:3260,start:Date.now()-732000,end:0,paused:0,excluded:0};
  return <div className="space-y-4 text-sm max-w-[650px]">
+  <label className="block"><input type="checkbox" checked={hud.personal!==false} onChange={e=>set({personal:e.target.checked})}/> 使用个人版样式（关闭后使用设置中的原版悬浮窗）</label>
   <div className="flex flex-wrap gap-3">{['标准','紧凑','极简'].map((item,i)=><button key={item} aria-pressed={i===Number(hud.style||0)}
     className="p-2 rounded-lg border border-border aria-pressed:border-accent aria-pressed:bg-accent/10 w-48" onClick={()=>set({style:i})}>
      <img src={drawHud(i,350,sample)} className="w-full rounded mb-2" alt={item+'预览'}/>{item}</button>)}</div>
@@ -49,7 +50,7 @@ export function HudSettings(){
   <label className="flex gap-4">透明度 <input type="range" min="35" max="100" value={pref.opacity} onChange={e=>update({opacity:+e.target.value})}/>{pref.opacity}% 不透明</label>
   <label className="block"><input type="checkbox" checked={hud.autoStart===true} onChange={e=>set({autoStart:e.target.checked})}/> 启动任务时自动打开悬浮窗</label>
   <label className="block"><input type="checkbox" checked={pref.showMode==='fishing'} onChange={e=>{update({showMode:e.target.checked?'fishing':'always'});set({keepMode:true})}}/> 仅钓鱼时显示</label>
-  <label className="block"><input type="checkbox" checked={hud.capture!==false} onChange={e=>set({capture:e.target.checked})}/> 允许截图软件捕获悬浮窗</label>
+  <label className="block"><input type="checkbox" checked={!pref.antiCapture} onChange={e=>update({antiCapture:!e.target.checked})}/> 允许截图软件捕获悬浮窗</label>
   <label className="block"><input type="checkbox" checked={pref.clickThroughLocked} onChange={e=>update({clickThroughLocked:e.target.checked})}/> 鼠标穿透（开启后请从主界面隐藏或解锁）</label>
   <p className="text-xs text-text-muted">拖动窗口任意非按钮区域可移动，点击右上角 × 隐藏。使用屏幕截图识别游戏时请避免遮挡游戏内容。</p>
  </div>

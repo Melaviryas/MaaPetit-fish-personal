@@ -1,5 +1,6 @@
 """Per-run settings. Context isolation keeps the resident helper and old tasks independent."""
 import json
+import time
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -24,6 +25,8 @@ class RunEvidence:
     protective_stop: bool = False
     reason: str = ""
     last_message: str = ""
+    deadline: float = 0
+    expired: bool = False
 
 
 _evidence: ContextVar[RunEvidence | None] = ContextVar("personal_run_evidence", default=None)
@@ -55,11 +58,21 @@ def personal_run[F: Callable[..., Any]](fn: F) -> F:
         completed = False
         try:
             if record is not None:
+                if settings.get("test_mode"):
+                    record.deadline = time.monotonic() + 600
                 key = settings.get("run_id")
                 settings["_session"] = key if isinstance(key,str) and re.fullmatch(r"[a-f0-9]{32}",key) else uuid4().hex
-                event("start", "已载入钓鱼参数")
+                if settings.get("scheduled") and not key and not settings.get("test_mode"):
+                    snapshot = {k: v for k, v in settings.items() if not k.startswith("_")
+                                and not re.search("path|folder|directory|token|secret|password", k, re.I)
+                                and isinstance(v, (str, int, float, bool))}
+                    event("start", "定时任务：已载入钓鱼参数", scheduled=snapshot)
+                else:
+                    event("start", "已载入钓鱼参数")
             result = fn(self, context, argv)
             completed = bool(result)
+            if record is not None and test_expired():
+                return False
             return result
         except Exception as exc:
             if record is not None:
@@ -85,11 +98,16 @@ def personal_run[F: Callable[..., Any]](fn: F) -> F:
                     if frame_failure:
                         record.protective_stop = True
                         record.reason = frame_failure
+                    if record.expired:
+                        record.protective_stop = True
+                        record.reason = "测试到达 10 分钟上限，已停止并释放按键"
                     if record.protective_stop:
                         record.stopped = False
                         completed = False
                     else:
                         record.stopped |= bool(getattr(getattr(context,"tasker",None),"stopping",False))
+                    if settings.get("test_mode") == "route" and session is not None:
+                        session.release_inputs()
                     _finish_evidence(record,completed)
             except Exception as exc:
                 # Never replace TaskStopped or turn a successful task into an
@@ -99,6 +117,15 @@ def personal_run[F: Callable[..., Any]](fn: F) -> F:
                 _evidence.reset(guard)
                 _options.reset(token)
     return cast(F,scoped)
+
+
+def test_expired() -> bool:
+    record = _evidence.get()
+    if record is None or not record.deadline:
+        return False
+    if time.monotonic() >= record.deadline:
+        record.expired = True
+    return record.expired
 
 
 def options() -> dict[str,Any]:
@@ -153,8 +180,8 @@ def trace(text, *, periodic=False):
     if not enabled():
         return
     opts = options()
-    now = task_time.monotonic()
     if periodic and not opts.get("trace_frames"):
+        now = time.monotonic() if opts.get('test_mode') == 'inspect' else task_time.monotonic()
         if now - opts.get("_last_trace", -100) < 1:
             return
         opts["_last_trace"] = now

@@ -2,13 +2,6 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  resolveExactItemIcon,
-  STRUCTURED_ITEM_ALIASES,
-  WIKI_ICON_BASE,
-  WIKI_ICON_PATH,
-} from '../src/components/aggregator/aggregatorIcons';
-import { ItemIcon } from '../src/components/ui/ItemIcon';
 import { DialogFrame } from '../src/components/ui/DialogFrame';
 import { Segmented } from '../src/components/ui/Segmented';
 import { KeycapButton } from '../src/components/ui/KeycapButton';
@@ -20,7 +13,6 @@ import {
   registerOwnedSelectMenu,
 } from '../src/components/ui/SelectDropdown';
 import { computeNextScheduleLabel } from '../src/components/Toolbar';
-import { shouldAutoRenameInstanceOnPreset } from '../src/components/TaskList';
 import {
   clearResourceDirty,
   isResourceDirty,
@@ -37,48 +29,6 @@ import ko from '../src/i18n/locales/ko-KR';
 
 const readAccent = (name: string): AccentTheme =>
   JSON.parse(readFileSync(new URL(`../src/themes/presets/accents/${name}.json`, import.meta.url), 'utf8'));
-
-describe('exact structured item icon resolution (no substring false hits)', () => {
-  it('resolves canonical Wiki names and explicit 10-item category/alias fallbacks', () => {
-    expect(resolveExactItemIcon('草莓')?.label).toBe('草莓');
-    expect(resolveExactItemIcon('粉月季')?.label).toBe('粉月季');
-    expect(resolveExactItemIcon('绿色向日葵')?.label).toBe('绿向日葵');
-
-    for (const [alias, target] of Object.entries(STRUCTURED_ITEM_ALIASES)) {
-      const resolved = resolveExactItemIcon(alias);
-      expect(resolved, alias).toBeDefined();
-      expect(resolved?.label).toBe(target);
-      expect(resolved?.url).toBe(`/api/aggregator/icon?name=${encodeURIComponent(target)}`);
-      expect(resolved?.fallbackUrl.startsWith(WIKI_ICON_BASE)).toBe(true);
-      expect(WIKI_ICON_PATH.test(resolved!.fallbackUrl.slice(WIKI_ICON_BASE.length))).toBe(true);
-    }
-  });
-
-  it('never falls back to substring matching on compound or unknown item names', () => {
-    for (const nonExact of ['白桦原木围栏', '奶油草莓甜品柜', '海风贝壳吊灯', '不存在的物品', 'unknown-item']) {
-      expect(resolveExactItemIcon(nonExact), nonExact).toBeUndefined();
-    }
-  });
-
-  it('renders lazy accessible ItemIcon and omits unknown items cleanly', () => {
-    const html = renderToStaticMarkup(createElement(ItemIcon, { name: '香槟雏菊', size: 24 }));
-    expect(html).toContain('width="24"');
-    expect(html).toContain('height="24"');
-    expect(html).toContain('loading="lazy"');
-    expect(html).toContain('referrerPolicy="no-referrer"');
-    expect(html).toContain(encodeURIComponent('淡粉雏菊'));
-
-    expect(renderToStaticMarkup(createElement(ItemIcon, { name: '不存在的物品' }))).toBe('');
-    expect(
-      renderToStaticMarkup(
-        createElement(ItemIcon, {
-          name: '不存在的物品',
-          fallback: createElement('span', null, 'fallback'),
-        }),
-      ),
-    ).toBe('<span>fallback</span>');
-  });
-});
 
 describe('shared UI primitives (DialogFrame, Segmented & KeycapButton)', () => {
   it('renders nothing for DialogFrame when closed', () => {
@@ -212,58 +162,6 @@ describe('five-locale redesign namespace completeness', () => {
     }
   });
 
-  it('keeps workbenchSaveFailed and newly added redesign keys present across all five locales', () => {
-    const requiredKeys = [
-      ['common', 'workbenchSaveFailed'],
-      ['settings', 'groups', 'gameEnv'],
-      ['settings', 'groups', 'behavior'],
-      ['settings', 'groups', 'advanced'],
-      ['settings', 'groups', 'update'],
-      ['settings', 'groups', 'about'],
-      ['settings', 'resetAllHotkeys'],
-      ['settings', 'resetPageDefault'],
-      ['settings', 'resetGeneralToggles'],
-      ['settings', 'resetGeneralTogglesDone'],
-      ['settings', 'searchPlaceholder'],
-      ['settings', 'navLabel'],
-      ['settings', 'defaultResource'],
-      ['resource', 'incompatibleController'],
-      ['resource', 'webuiHotSwitchUnsupported'],
-      ['mirrorChyan', 'downloadAndInstall'],
-      ['mirrorChyan', 'installUpdateTitle'],
-      ['mirrorChyan', 'installUpdateDesc'],
-      ['mirrorChyan', 'installLater'],
-      ['mirrorChyan', 'installAndRestart'],
-      ['mirrorChyan', 'sourceMirror'],
-      ['mirrorChyan', 'sourceGithub'],
-      ['mirrorChyan', 'viewReleaseNotes'],
-      ['mirrorChyan', 'hideReleaseNotes'],
-      ['webserver', 'restartHintShort'],
-      ['versionWarning', 'downloadFullPackage'],
-      ['versionWarning', 'dismiss'],
-      ['vcredist', 'manualDownload'],
-      ['firstRun', 'groupCookingTitle'],
-      ['firstRun', 'connectTitle'],
-      ['firstRun', 'hdrAutoDesc'],
-      ['firstRun', 'hdrOffDesc'],
-      ['firstRun', 'stepSelectPresets'],
-      ['firstRun', 'selectPresetsTitle'],
-      ['firstRun', 'selectPresetsPrompt'],
-      ['firstRun', 'selectPresetsBlankHint'],
-      ['extraSettings', 'proxyAndMirrorsTitle'],
-    ] as const;
-
-    for (const locale of [cn, tw, en, ja, ko]) {
-      for (const pathParts of requiredKeys) {
-        let cur: unknown = locale;
-        for (const p of pathParts) {
-          cur = (cur as Record<string, unknown>)[p];
-        }
-        expect(typeof cur, pathParts.join('.')).toBe('string');
-        expect((cur as string).trim(), pathParts.join('.')).not.toBe('');
-      }
-    }
-  });
 });
 
 describe('computeNextScheduleLabel', () => {
@@ -310,7 +208,7 @@ describe('computeNextScheduleLabel', () => {
 });
 
 describe('verifyAndFinalizeResourceLoad', () => {
-  it('marks instance dirty on WebUI partial load (1/2 IDs) so subsequent package mixing is blocked', async () => {
+  it('clears partial resource state after the host confirms release', async () => {
     const id = 'test-webui-partial';
     clearResourceDirty(id);
     const destroy = vi.fn().mockResolvedValue(undefined);
@@ -319,12 +217,11 @@ describe('verifyAndFinalizeResourceLoad', () => {
       requestedPathCount: 2,
       resIds: [101],
       waitForResult: async () => 'succeeded',
-      isDesktopRuntime: false,
       destroyResource: destroy,
     });
-    expect(outcome).toEqual({ ok: false, dirty: true });
-    expect(isResourceDirty(id)).toBe(true);
-    expect(destroy).not.toHaveBeenCalled();
+    expect(outcome).toEqual({ ok: false, dirty: false });
+    expect(isResourceDirty(id)).toBe(false);
+    expect(destroy).toHaveBeenCalledWith(id);
     clearResourceDirty(id);
   });
 
@@ -336,7 +233,6 @@ describe('verifyAndFinalizeResourceLoad', () => {
       requestedPathCount: 2,
       resIds: [],
       waitForResult: async () => 'succeeded',
-      isDesktopRuntime: true,
       destroyResource: vi.fn(),
     });
     expect(zeroOutcome).toEqual({ ok: false, dirty: false });
@@ -348,7 +244,6 @@ describe('verifyAndFinalizeResourceLoad', () => {
       requestedPathCount: 2,
       resIds: [201],
       waitForResult: async () => 'succeeded',
-      isDesktopRuntime: true,
       destroyResource: vi.fn().mockRejectedValue(new Error('destroy failed')),
     });
     expect(failDestroyOutcome).toEqual({ ok: false, dirty: true });
@@ -363,7 +258,6 @@ describe('verifyAndFinalizeResourceLoad', () => {
       requestedPathCount: 2,
       resIds: [301, 302],
       waitForResult: async (rid) => (rid === 301 ? 'succeeded' : 'failed'),
-      isDesktopRuntime: true,
       destroyResource: cleanDestroy,
     });
     expect(cleanOutcome).toEqual({ ok: false, dirty: false });
@@ -375,7 +269,6 @@ describe('verifyAndFinalizeResourceLoad', () => {
       requestedPathCount: 2,
       resIds: [401, 402],
       waitForResult: async () => 'succeeded',
-      isDesktopRuntime: true,
       destroyResource: vi.fn(),
     });
     expect(okOutcome).toEqual({ ok: true, dirty: false });
@@ -399,8 +292,7 @@ describe('verifyAndFinalizeResourceLoad', () => {
         requestedPathCount: 2,
         resIds: [501],
         waitForResult: async () => 'succeeded',
-        isDesktopRuntime: false,
-        destroyResource: vi.fn(),
+        destroyResource: vi.fn().mockRejectedValue(new Error("busy")),
       });
       expect(isResourceDirty('inst-A')).toBe(true);
 
@@ -736,7 +628,7 @@ describe('SelectDropdown helpers', () => {
         ariaLabel: '自动启动实例',
         options: [
           { value: 'a', label: '日常领奖' },
-          { value: 'b', label: '定点钓鱼', disabled: true, disabledReason: '不兼容' },
+          { value: 'b', label: '鱼塘钓鱼', disabled: true, disabledReason: '不兼容' },
         ],
         onChange: () => {},
       }),
@@ -758,56 +650,5 @@ describe('SelectDropdown helpers', () => {
     );
     expect(incompatibleSelected).toContain('国际服');
     expect(incompatibleSelected).toContain('title="与当前控制器不兼容"');
-  });
-});
-
-describe('EmptyInstanceGuide helpers and i18n', () => {
-  it('auto-renames only default generated instance names when target preset name is unused', () => {
-    const prefixes = ['配置', 'Config'];
-    expect(
-      shouldAutoRenameInstanceOnPreset({
-        currentName: '配置 1',
-        targetName: '日常领奖',
-        defaultPrefixes: prefixes,
-        otherInstanceNames: ['定点自动钓鱼'],
-      }),
-    ).toBe(true);
-
-    // Must not duplicate an existing tab name
-    expect(
-      shouldAutoRenameInstanceOnPreset({
-        currentName: '配置 2',
-        targetName: '日常领奖',
-        defaultPrefixes: prefixes,
-        otherInstanceNames: ['日常领奖', '定点自动钓鱼'],
-      }),
-    ).toBe(false);
-
-    // Must preserve custom user instance names
-    expect(
-      shouldAutoRenameInstanceOnPreset({
-        currentName: '我的小号',
-        targetName: '日常领奖',
-        defaultPrefixes: prefixes,
-        otherInstanceNames: [],
-      }),
-    ).toBe(false);
-  });
-
-  it('defines empty-instance guide keys across all 5 locales', () => {
-    const keys = [
-      'emptyTitle',
-      'emptySubtitle',
-      'emptySubtitleNoPreset',
-      'applyPresetDivider',
-      'queueEmptyHint',
-      'queueAddingHint',
-    ] as const;
-    for (const locale of [cn, tw, en, ja, ko]) {
-      for (const key of keys) {
-        expect(typeof locale.preset[key]).toBe('string');
-        expect(locale.preset[key].length).toBeGreaterThan(0);
-      }
-    }
   });
 });

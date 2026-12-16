@@ -12,7 +12,6 @@ import { loggers } from '@/utils/logger';
 import { marked, Marked, type RendererObject } from 'marked';
 import DOMPurify from 'dompurify';
 import { PURIFY_CONFIG } from '@/utils/htmlPurify';
-import { cachedFetch } from './cacheService';
 import { isTauri, joinPath } from '@/utils/paths';
 import { getApiBase } from '@/utils/backendApi';
 import { hasInlineRichText } from '@/utils/richText';
@@ -101,25 +100,13 @@ async function loadFromFile(filePath: string, _basePath: string): Promise<string
   } else {
     // 浏览器环境：通过后端本地文件代理 API 读取
     const response = await fetch(
-      `${getApiBase()}/local-file?path=${encodeURIComponent(normalizedPath)}`,
+      `${getApiBase()}/assets/project?path=${encodeURIComponent(normalizedPath)}`,
     );
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}`);
     }
     return await response.text();
   }
-}
-
-/**
- * 从 URL 加载内容（带 ETag 缓存）
- * @param url 请求的 URL
- */
-async function loadFromUrl(url: string): Promise<string> {
-  const result = await cachedFetch(url);
-  if (result.fromCache) {
-    log.debug(`URL 内容来自缓存: ${url}`);
-  }
-  return result.data;
 }
 
 /**
@@ -130,7 +117,7 @@ export async function readLocalFileBase64(filename: string): Promise<string> {
     return await invoke<string>('read_local_file_base64', { filename });
   } else {
     // 浏览器环境：通过后端本地文件代理 API 获取并转换为 base64
-    const response = await fetch(`${getApiBase()}/local-file?path=${encodeURIComponent(filename)}`);
+    const response = await fetch(`${getApiBase()}/assets/project?path=${encodeURIComponent(filename)}`);
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}`);
     }
@@ -202,12 +189,8 @@ export async function resolveContent(
   if (!loadExternal) return resolved;
 
   try {
-    // 检查是否为 URL
-    if (isUrl(resolved)) {
-      resolved = await loadFromUrl(resolved);
-    }
-    // 检查是否为文件路径
-    else if (isFilePath(resolved)) {
+    // External references are text links only; never fetch on startup or render.
+    if (isFilePath(resolved)) {
       resolved = await loadFromFile(resolved, basePath);
     }
   } catch (err) {
@@ -246,21 +229,13 @@ export async function resolveDescriptionContent(
   const type = detectContentType(resolved);
 
   // 如果是直接文本，直接返回
-  if (type === 'text') {
+  if (type !== 'file') {
     return { content: resolved, type, loaded: false };
   }
 
   // 尝试加载外部内容
   try {
-    let loadedContent: string;
-
-    if (type === 'url') {
-      loadedContent = await loadFromUrl(resolved);
-    } else {
-      // 文件路径：相对于 interface.json 所在目录
-      loadedContent = await loadFromFile(resolved, basePath);
-    }
-
+    const loadedContent = await loadFromFile(resolved, basePath);
     return { content: loadedContent, type, loaded: true };
   } catch (err) {
     const errorMsg = err instanceof Error ? err.message : String(err);
@@ -358,7 +333,7 @@ export async function loadIconAsDataUrl(
         // 浏览器环境：通过后端本地文件代理 API 访问。
         // 先探测代理确实能提供该文件：否则调用方会把一个必然 404 的 URL 当成加载成功，
         // 缺失的图标就会留下破图（Tauri 环境是真读文件，天然具备这个校验）。
-        const url = `${getApiBase()}/local-file?path=${encodeURIComponent(fullPath)}`;
+        const url = `${getApiBase()}/assets/project?path=${encodeURIComponent(fullPath)}`;
         const response = await fetch(url);
         if (!response.ok) return undefined;
         return url;

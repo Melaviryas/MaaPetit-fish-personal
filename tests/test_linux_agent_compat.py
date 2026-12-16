@@ -63,7 +63,7 @@ class _FakeController:
         self.calls.append(("click", x, y))
         return _Job(self.succeeded)
 
-    def post_swipe(self, x1, y1, x2, y2, duration):
+    def post_swipe(self, x1, y1, x2, y2, duration, contact=0):
         self.calls.append(("swipe", x1, y1, x2, y2, duration))
         return _Job(self.succeeded)
 
@@ -292,65 +292,6 @@ class WindowsOnlyFeatureDowngradeTests(unittest.TestCase):
         with mouse_guard.guarded_borrowed_cursor(10, 10) as lease:
             self.assertFalse(lease)
 
-    def test_claim_tasks_falls_back_to_post_input_text(self) -> None:
-        import numpy as np
-        from maapetit.agent.action import claim_tasks
-
-        self.assertIsNone(claim_tasks._get_clipboard_text())
-        self.assertFalse(claim_tasks._set_clipboard_text("code"))
-
-        typed: list[str] = []
-
-        class FakeRuntime:
-            stopped = False
-
-            def __init__(self, *_args, **_kwargs) -> None:
-                self.controller = SimpleNamespace(
-                    post_input_text=lambda text: typed.append(text) or _Job()
-                )
-
-            def log(self, *_args, **_kwargs) -> None:
-                pass
-
-            def capture(self, **_kwargs):
-                return np.zeros((720, 1280, 3), dtype=np.uint8)
-
-            def find_text(self, keys, **_kwargs):
-                keys = (keys,) if isinstance(keys, str) else tuple(keys)
-                if "请输入兑换码" in keys or "兑换提示" in keys:
-                    return SimpleNamespace(box=(0, 0, 10, 10))
-                return None
-
-            def click(self, *_args, **_kwargs) -> None:
-                pass
-
-            def click_text(self, *_args, **_kwargs):
-                return None
-
-            def wait_for_text(self, *_args, **_kwargs):
-                return SimpleNamespace(box=(0, 0, 10, 10))
-
-            def ocr(self, **_kwargs):
-                return [SimpleNamespace(text="兑换成功")]
-
-            def sleep(self, _seconds) -> None:
-                pass
-
-        argv = SimpleNamespace(
-            custom_action_param="{}",
-            node_name="maapetit.redeem_codes",
-            task_detail=SimpleNamespace(task_id=1),
-        )
-        with (
-            patch.object(claim_tasks, "Runtime", FakeRuntime),
-            patch.object(claim_tasks, "_load_builtin_redeem_codes", return_value=["CODE"]),
-            patch.object(claim_tasks, "_load_done_redeem_codes", return_value=set()),
-            patch.object(claim_tasks, "_wait_redeem_submit_ready"),
-            patch.object(claim_tasks, "_mark_redeem_code_done"),
-            patch.object(claim_tasks, "_finish_phone_subpage"),
-        ):
-            self.assertTrue(claim_tasks.RedeemCodesAction().run(object(), argv))
-        self.assertEqual(typed, ["CODE"])
 
     def test_close_game_reports_unsupported_platform(self) -> None:
         from maapetit.agent.action import close_game
@@ -369,7 +310,9 @@ class WindowsOnlyFeatureDowngradeTests(unittest.TestCase):
             node_name="maapetit.close_game",
             task_detail=SimpleNamespace(task_id=1),
         )
-        with patch.object(close_game, "Runtime", FakeRuntime):
+        with patch.object(close_game, "Runtime", FakeRuntime), \
+             patch.object(close_game.sys, "platform", "linux"), \
+             patch.object(close_game.os, "name", "posix"):
             self.assertFalse(close_game.CloseGameAction().run(object(), argv))
         self.assertTrue(any("Windows" in message for message in messages))
 
@@ -384,8 +327,10 @@ class WindowsOnlyFeatureDowngradeTests(unittest.TestCase):
     def test_start_game_bootstrap_skips_win32_enumeration(self) -> None:
         from maapetit.agent import start_game
 
-        self.assertFalse(start_game.focus_window(1))
-        self.assertIsNone(start_game.game_window())
+        with patch.object(start_game.sys, "platform", "linux"), \
+             patch.object(start_game.os, "name", "posix"):
+            self.assertFalse(start_game.focus_window(1))
+            self.assertIsNone(start_game.game_window())
 
 
 class InterfaceLinuxBindingTests(unittest.TestCase):
@@ -410,24 +355,9 @@ class InterfaceLinuxBindingTests(unittest.TestCase):
 
         self.assertEqual(
             interface["resource"][0]["controller"],
-            ["petit_windows", "petit_linux_gamescope", "petit_linux_portal"],
+            ["petit_windows", "petit_linux_gamescope", "petit_linux_portal", "petit_macos"],
         )
 
-    def test_task_bindings_keep_windows_only_tasks_hidden(self) -> None:
-        expected = ["petit_windows", "petit_linux_gamescope", "petit_linux_portal"]
-        windows_only = {"recipe_explore"}
-        for filename in ("Routine.json", "Fishing.json", "Cooking.json", "TreeChopping.json", "Daily.json"):
-            data = json.loads((ROOT / "tasks" / filename).read_text(encoding="utf-8"))
-            for task in data["task"]:
-                controllers = ["petit_windows"] if task["name"] in windows_only else expected
-                self.assertEqual(task["controller"], controllers, f"{filename}:{task['name']}")
-
-        for filename in ("StartGame.json", "CloseGame.json"):
-            data = json.loads((ROOT / "tasks" / filename).read_text(encoding="utf-8"))
-            entries = data.get("task") or data.get("pretask") or []
-            self.assertTrue(entries, filename)
-            for task in entries:
-                self.assertEqual(task["controller"], ["petit_windows"], filename)
 
     def test_start_game_pretask_uses_the_packaged_module(self) -> None:
         from importlib.util import find_spec

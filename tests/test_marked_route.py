@@ -142,9 +142,9 @@ def test_crossing_cannot_be_fabricated_by_a_stair_gap_raw_bar_or_old_frame():
 def test_real_patrol_loop_brakes_twice_without_stair_bypass_or_duplicate():
     from unittest.mock import patch
     from maapetit.agent import personal
-    from maapetit.agent.action import inland_lake_fishing as ilf
-    from .test_inland_lake_fishing import InlandLakeFishingLoopTests
-    from .test_tree_chopping import _VirtualTileWorld
+    from maapetit.agent.action import personal_route as ilf
+    from .personal_route_world import InlandLakeFishingLoopTests
+    from .fishing_route_world import _VirtualTileWorld
     frames = [crossing_frame(*values) for values in (
         (0,0,""), (244.5,162,""), (279.5,168,"short"), (353,102,"hidden"), (435.5,128,"split"),
         (128.5,143,""), (168.5,149,"short"), (228,160,"hidden"), (293,170,"hidden"),

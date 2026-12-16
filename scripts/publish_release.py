@@ -205,8 +205,9 @@ def release_notes(version: str, tag: str, sha: str) -> str:
     body = re.sub(r"(\]\()(docs/[^)]+)(\))", lambda m: m[1] + base + m[2] + m[3], body)
     download_notice = (
         "> [!IMPORTANT]\n"
-        f"> **下载指引**：推荐传统安装包 **`MaaPetit-v{version}-win-x86_64-setup.exe`**（向导安装，默认支持后台静默下载更新）；也可下载绿色便携包 **`MaaPetit-v{version}-win-x86_64.zip`**，完整解压到独立文件夹运行。\n"
-        "> 带 `*.patch.zip`、`*-update.json` 后缀的文件仅供软件内自动更新使用，**请勿手动下载直接解压**。\n\n"
+        f"> **下载指引**：推荐传统安装包 **`MaaPetit-v{version}-win-x86_64-setup.exe`**（历史向导安装包）；也可下载绿色便携包 **`MaaPetit-v{version}-win-x86_64.zip`**，完整解压到独立文件夹运行。\n"
+        f"> Apple Silicon Mac 下载 **`MaaPetit-v{version}-macos-aarch64.dmg`**，拖入应用程序目录；配置参见 [macOS 指南]({base}docs/zh-cn/manual/macos.md)。\n"
+        "> 带 `*.patch.zip`、`*-update.json` 后缀的文件是历史构建的差异与清单，**不能代替完整运行包**。\n\n"
     )
     return download_notice + body
 
@@ -400,7 +401,6 @@ def replace_once(path: Path, old: str, new: str):
 
 CLIENT_CHANGE_PATHS = (
     "client",
-    "build/update-mirrors.json",
     "resource/data/diagnostic_images.json",
 )
 
@@ -781,6 +781,8 @@ def publish_release():
 
 
 def main():
+    if os.environ.get("GITHUB_REPOSITORY") != "architect9331/MaaPetit":
+        raise RuntimeError("Legacy upstream tooling. Publish this fork only via personal.yml.")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", nargs="?", choices=("prepare", "publish"), default="publish")
     args = parser.parse_args()

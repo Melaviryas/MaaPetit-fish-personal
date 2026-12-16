@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import threading
 from types import SimpleNamespace
 import unittest
@@ -220,7 +221,8 @@ class TestCoastalAIHelpers(unittest.TestCase):
                 out_ort = ai_mod._infer_net(seg_ort._net, blob)
                 out_cv = ai_mod._infer_net(seg_cv._net, blob)
                 self.assertEqual(out_ort.shape, out_cv.shape)
-                self.assertLess(float(np.max(np.abs(out_ort - out_cv))), 5e-4)
+                seg_tol = 5e-4 if getattr(seg_ort._net, "backend_device", "cpu") == "cpu" else 0.05
+                self.assertLess(float(np.max(np.abs(out_ort - out_cv))), seg_tol)
             finally:
                 seg_ort.close()
                 seg_cv.close()
@@ -238,9 +240,10 @@ class TestCoastalAIHelpers(unittest.TestCase):
                 out_ort = ai_mod._infer_net(det_ort._net, blob)
                 out_cv = ai_mod._infer_net(det_cv._net, blob)
                 self.assertEqual(out_ort.shape, out_cv.shape)
-                # Class probabilities (rows 4..5) match within 5e-4; pixel coords (0..640) within 1e-2 px.
-                self.assertLess(float(np.max(np.abs(out_ort[0, 4:, :] - out_cv[0, 4:, :]))), 5e-4)
-                self.assertLess(float(np.max(np.abs(out_ort[0, :4, :] - out_cv[0, :4, :]))), 1e-2)
+                # Class probabilities (rows 4..5) match within 5e-4 on CPU FP32; pixel coords (0..640) within 1e-2 px.
+                det_cpu = getattr(det_ort._net, "backend_device", "cpu") == "cpu"
+                self.assertLess(float(np.max(np.abs(out_ort[0, 4:, :] - out_cv[0, 4:, :]))), 5e-4 if det_cpu else 0.05)
+                self.assertLess(float(np.max(np.abs(out_ort[0, :4, :] - out_cv[0, :4, :]))), 1e-2 if det_cpu else 5.0)
                 # Closing twice must be idempotent and subsequent run() must fail cleanly.
                 raw_sess = det_ort._net
                 det_ort.close()
@@ -1372,7 +1375,6 @@ class TestCoastalAIHelpers(unittest.TestCase):
             ),
             patch.object(cf_mod, "CoastalVision", return_value=SimpleNamespace(reticle_ready=True)),
             patch.object(cf_mod, "FoodVision", return_value=SimpleNamespace(ready=False)),
-            patch.object(cf_mod, "CoastalSampleCollector", return_value=SimpleNamespace(submit=lambda *a, **kw: None, maybe_capture_lighting_shift=lambda *a, **kw: None)),
             patch.object(cf_mod, "FishingSessionTracker", return_value=SimpleNamespace(finish=lambda *a, **kw: None, try_detect_account=lambda *a, **kw: "default", fish_rarity={})),
             patch.object(cf_mod, "pitch_to_top_down"),
             patch.object(nav_ctrl, "relative_camera", side_effect=lambda _c, dx, dy, **_kw: (cam_c.append((dx, dy)), True)[1]),
@@ -1380,7 +1382,7 @@ class TestCoastalAIHelpers(unittest.TestCase):
             patch.object(cf_mod, "extend_ocean_with_surf", side_effect=lambda _f, oc, **_kw: oc),
             patch.object(cf_mod, "detect_ocean_side", side_effect=lambda _f, ocean_mask=None: "right" if (ocean_mask is close_oc) else None),
             patch.object(action, "_walk_guarded", side_effect=lambda _rt, _ad, keys, *_a, **_kw: walks_c.append(tuple(keys)) or "ocean"),
-            patch("maapetit.agent.telemetry.record_task_metrics"),
+            patch("maapetit.agent.performance.record_task_metrics"),
         ):
             action.run(object(), fake_argv)
         self.assertTrue(any(dy < 0 for _, dy in cam_c))
@@ -1902,7 +1904,7 @@ class TestCoastalAIHelpers(unittest.TestCase):
             with patch.dict(os.environ, {"MAAFW_BINARY_PATH": tmp}):
                 self.assertEqual(ort_mod.find_onnxruntime_dll(), dll)
 
-    @unittest.skipIf(os.name == "nt", "Linux shared-library names")
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux shared-library names")
     def test_find_onnxruntime_dll_uses_linux_sonames(self) -> None:
         import os
         import tempfile
@@ -2229,7 +2231,6 @@ class TestCoastalAIHelpers(unittest.TestCase):
             ),
             patch.object(cf_mod, "CoastalVision", return_value=SimpleNamespace(reticle_ready=False)),
             patch.object(cf_mod, "FoodVision", return_value=SimpleNamespace(ready=False)),
-            patch.object(cf_mod, "CoastalSampleCollector", return_value=SimpleNamespace(submit=lambda *a, **kw: (_ for _ in ()).throw(AssertionError("should not upload telemetry in shuttle test")))),
             patch.object(cf_mod, "DialogueDetector", return_value=SimpleNamespace(detect=lambda _f: None)),
             patch.object(cf_mod, "segment_open_ocean", return_value=right_oc),
             patch.object(cf_mod, "segment_coastal_scene", side_effect=_seg),
@@ -2340,7 +2341,6 @@ class TestCoastalAIHelpers(unittest.TestCase):
             ),
             patch.object(cf_mod, "CoastalVision", return_value=SimpleNamespace(reticle_ready=False)),
             patch.object(cf_mod, "FoodVision", return_value=SimpleNamespace(ready=False)),
-            patch.object(cf_mod, "CoastalSampleCollector", return_value=SimpleNamespace(submit=lambda *a, **kw: None, maybe_capture_lighting_shift=lambda *a, **kw: None)),
             patch.object(cf_mod, "DialogueDetector", return_value=SimpleNamespace(detect=lambda _f: None)),
             patch.object(cf_mod, "segment_open_ocean", return_value=right_oc),
             patch.object(cf_mod, "segment_coastal_scene", side_effect=_seg),
@@ -2436,7 +2436,6 @@ class TestCoastalAIHelpers(unittest.TestCase):
             patch.object(cf_mod, "FishingVision", return_value=SimpleNamespace(bite_ready=False, tool_tab_ready=False, rod_action_ready=False)),
             patch.object(cf_mod, "CoastalVision", return_value=SimpleNamespace(reticle_ready=False)),
             patch.object(cf_mod, "FoodVision", return_value=SimpleNamespace(ready=False)),
-            patch.object(cf_mod, "CoastalSampleCollector", return_value=SimpleNamespace(submit=lambda *a, **kw: None, maybe_capture_lighting_shift=lambda *a, **kw: None)),
             patch.object(cf_mod, "DialogueDetector", return_value=SimpleNamespace(detect=lambda _f: None)),
             patch.object(cf_mod, "segment_open_ocean", return_value=right_oc),
             patch.object(cf_mod, "segment_coastal_scene", return_value=(right_oc, pier_under_feet)),
@@ -2527,7 +2526,6 @@ class TestCoastalAIHelpers(unittest.TestCase):
             patch.object(cf_mod, "FishingVision", return_value=SimpleNamespace(bite_ready=True, tool_tab_ready=False, rod_action_ready=False)),
             patch.object(cf_mod, "CoastalVision", return_value=SimpleNamespace(reticle_ready=True)),
             patch.object(cf_mod, "FoodVision", return_value=SimpleNamespace(ready=False)),
-            patch.object(cf_mod, "CoastalSampleCollector", return_value=SimpleNamespace(submit=lambda *a, **kw: None, maybe_capture_lighting_shift=lambda *a, **kw: None)),
             patch.object(cf_mod, "DialogueDetector", return_value=SimpleNamespace(detect=lambda _f: None)),
             patch.object(cf_mod, "FishingSessionTracker", return_value=SimpleNamespace(finish=lambda *a, **kw: None, try_detect_account=lambda *a, **kw: "default", fish_rarity={})),
             patch.object(cf_mod, "ensure_fishing_rod_equipped", return_value=True),

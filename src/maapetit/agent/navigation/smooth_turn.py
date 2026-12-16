@@ -69,7 +69,7 @@ def _score_turn_candidate(
     has_ahead_coast: bool,
     steer_err_x: float | None,
 ) -> float:
-    """评估候选掉头朝向质量：封顶海面像素收益，重奖前岸切向并惩罚偏角与前方深海。"""
+    """评估候选掉头朝向质量：限制海面像素评分，重奖前岸切向并惩罚偏角与前方深海。"""
     base = min(float(max(0, int(oc_px))), 180_000.0)
     ahead_bonus = 60_000.0 if has_ahead_coast else 0.0
     err_pen = abs(float(steer_err_x)) * 60.0 if steer_err_x is not None else 20_000.0

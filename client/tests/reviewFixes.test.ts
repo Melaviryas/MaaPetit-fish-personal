@@ -1,18 +1,15 @@
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resolveDevProjectFile } from '../devProjectFiles';
 import { formatDuration } from '../src/components/FishingReportPanel';
 import { computeAnchoredPopoverStyle } from '../src/components/shell/popoverPosition';
-import { STARSEA_OPTION_B_REGIONS } from '../src/components/handbook/starseaMapAssets';
-import { StarseaMap } from '../src/components/handbook/StarseaMap';
-import { starMaps } from '../src/utils/handbookStarsea';
 import { applyTheme } from '../src/themes';
-import { InstallConfirmModal } from '../src/components/InstallConfirmModal';
-import { useAppStore } from '../src/stores/appStore';
+
+// formatDuration reads the global i18n; back it with the real zh-CN locale so the Chinese units resolve.
+vi.mock('@/i18n', async () => (await import('./stubs/localeI18n')).localeI18nModule('zh-CN'));
+vi.mock('react-i18next', async () => (await import('./stubs/localeI18n')).localeReactI18nextModule());
 
 describe('devProjectFiles path whitelist & security boundaries', () => {
   let tmpRoot = '';
@@ -95,33 +92,7 @@ describe('formatDuration & anchored popover positioning', () => {
   });
 });
 
-describe('Starsea Option B aspect-ratio stage & H83 asset calibration', () => {
-  it('uses exact H83 image dimensions [479, 459] and container-query aspect lock without h-full', () => {
-    expect(STARSEA_OPTION_B_REGIONS['hexia-h83'].aspectRatio).toEqual([479, 459]);
-    const html = renderToStaticMarkup(
-      createElement(StarseaMap, {
-        map: starMaps['hexia-h83'],
-        regionId: 'hexia-h83',
-        name: '禾夏 H83',
-        stationLabel: '驿站',
-        islets: [],
-        selected: null,
-        visited: new Set(),
-        highlighted: new Set(),
-        getName: () => '',
-        getRegion: (r) => r,
-        onSelect: () => {},
-        onGate: () => {},
-      }),
-    );
-    expect(html).toContain('[container-type:size]');
-    expect(html).toContain('min(100cqw');
-    expect(html).toContain('479 / 459');
-    expect(html).not.toContain('h-full max-h-[560px]');
-  });
-});
-
-describe('Theme color-scheme, CSS contract & InstallConfirmModal', () => {
+describe('Theme color-scheme and CSS contract', () => {
   it('syncs documentElement colorScheme on applyTheme light/dark', () => {
     const prevDoc = globalThis.document;
     const styleProps: Record<string, string> = {};
@@ -161,44 +132,20 @@ describe('Theme color-scheme, CSS contract & InstallConfirmModal', () => {
     const indexCss = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
     expect(maapetitCss).not.toContain('--mp-control-accent');
     expect(maapetitCss).toContain('--mp-card-shadow:');
-    expect(maapetitCss).toContain('.mp-dex-prog-fill.ok');
     expect(maapetitCss.match(/^\.mp-pill\s*\{/gm)?.length).toBe(1);
     expect(indexCss).not.toContain('border-left: 3px solid var(--color-border)');
   });
 
-  it('renders neutral changelog prose without mp-welcome-prose and guards App installing mount', () => {
-    const prev = useAppStore.getState();
-    useAppStore.setState({
-      showInstallConfirmModal: true,
-      installStatus: 'idle',
-      justUpdatedInfo: {
-        previousVersion: '0.2.5',
-        newVersion: '0.2.6',
-        releaseNote: '> Note blockquote',
-      },
-    });
-    try {
-      // DialogFrame uses ModalPortal (document.body), so verify source contract for changelog prose & App mount
-      const modalSrc = readFileSync(new URL('../src/components/InstallConfirmModal.tsx', import.meta.url), 'utf8');
-      const appSrc = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
-      const workspaceSrc = readFileSync(
-        new URL('../src/components/shell/DesktopMainWorkspace.tsx', import.meta.url),
-        'utf8',
-      );
-      expect(modalSrc).not.toContain('mp-welcome-prose');
-      expect(modalSrc).toContain('data-mp-blocking-modal="true"');
-      expect(appSrc).toContain("showInstallConfirmModal || installStatus === 'installing'");
-      expect(workspaceSrc).toContain("preset.exportShareHint");
-      expect(workspaceSrc).toContain("preset.exportShareFooter");
-      expect(workspaceSrc).not.toContain("t('preset.exportHint')");
-      expect(workspaceSrc).toContain('projectInterface?.option');
-      expect(InstallConfirmModal).toBeTypeOf('function');
-    } finally {
-      useAppStore.setState({
-        showInstallConfirmModal: prev.showInstallConfirmModal,
-        installStatus: prev.installStatus,
-        justUpdatedInfo: prev.justUpdatedInfo,
-      });
-    }
+  it('renders neutral local changelog prose and preserves personal export', () => {
+    const modalSrc = readFileSync(new URL('../src/components/ChangelogModal.tsx', import.meta.url), 'utf8');
+    const appSrc = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+    const workspaceSrc = readFileSync(new URL('../src/components/shell/FishWorkspace.tsx', import.meta.url), 'utf8');
+    expect(modalSrc).not.toContain('mp-welcome-prose');
+    expect(modalSrc).toContain('loadLocalChangelog');
+    expect(appSrc).not.toContain('showInstallConfirmModal');
+    expect(workspaceSrc).toContain('exportFileWithToast');
+    expect(workspaceSrc).toContain('方案已导出');
+    expect(workspaceSrc).not.toContain("t('preset.exportHint')");
+    expect(workspaceSrc).toContain('pi?.option');
   });
 });

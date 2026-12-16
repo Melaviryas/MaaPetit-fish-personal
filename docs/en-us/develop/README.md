@@ -10,7 +10,6 @@ MaaPetit/
 ├── ai/                     # Setup skill (skills/maapetit-setup/) & deprecated mcp_server.py shim
 ├── build/                  # runtime.lock.json, resource-models.lock.json, update-mirrors.json
 ├── client/
-│   ├── src/                # React 19 + TypeScript + Zustand UI and offline workbenches
 │   └── src-tauri/          # Rust host (mxu), HDR WGC CustomController, Axum web server
 ├── docs/                   # Bilingual documentation tree (zh-cn/, en-us/, images/, nav.json)
 ├── licenses/               # Upstream license texts (including MaaFramework LGPL-3.0)
@@ -42,9 +41,9 @@ MaaPetit/
 
 ## Reading Path
 
-1. [Architecture](architecture.md): Understand how the React frontend, Tauri Rust host, HDR WGC FP16 capture proxy, MaaFramework Tasker, Python Agent, local web server, and telemetry boundaries fit together.
+1. [Architecture](architecture.md): Understand how the React frontend, Tauri Rust host, HDR WGC FP16 capture proxy, MaaFramework Tasker, Python Agent, local web server, and local diagnostic boundaries fit together.
 2. [Build & Packaging](build.md): Set up a Windows x64 build machine, run `scripts/build.ps1` actions, and hot-sync a compiled `MaaPetit.exe` locally.
 3. [Custom Agent Guide](custom-agent.md): Add a new task, register `@agent_action` or `@agent_recognition` classes, handle `720p` coordinates and cooperative focus pauses, reuse `agent/navigation/`, and run CPU ONNX inference via `ort_ctypes`.
 4. [Protocol Overview](../protocol/README.md): Look up exact keys in `interface.json`, `resource/pipeline/*.json`, and `src/maapetit/mcp.py`.
 5. [Testing, CI & Release](testing-and-ci.md): Run `pytest` and `scripts/release.py check`, inspect GitHub Actions workflows, and review incremental patch generation and mirror speed-testing.
-6. [Contributing & PR Guide](contributing.md) and [Documentation Guidelines](documentation-guidelines.md): Follow branch scope rules, three-file client version sync, in-game verification requirements, and bilingual doc parity rules.
+6. [Contributing & PR Guide](contributing.md), [Permanent Non-Goals Statement](non-goals.md), and [Documentation Guidelines](documentation-guidelines.md): Check permanent project boundaries first, then follow branch scope rules, three-file client version sync, in-game verification requirements, and bilingual doc parity rules.

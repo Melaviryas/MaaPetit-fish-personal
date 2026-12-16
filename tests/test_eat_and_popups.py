@@ -25,11 +25,13 @@ from maapetit.agent.food_vision import (
     FoodVision,
     LOW_STAMINA_STRIP_ROI,
     LOW_STAMINA_TOAST_CC_THRESHOLD,
+    LOW_STAMINA_TOAST_ROI,
     OVEREAT_BUBBLE_ROI,
     OVEREAT_CHOICE_ROI,
     VK_ESCAPE,
     VK_Z,
     dismiss_overeat_confirm,
+    is_food_bag,
     is_miracle_food_confirm_texts,
     is_overeat_confirm_texts,
     perform_safe_eat,
@@ -38,6 +40,8 @@ from maapetit.agent.daily.exploration import (
     DEFAULT_DIALOGUE_CHOICE_BLACKLIST,
     match_dialogue_choice_blacklist,
 )
+from maapetit.agent.game_view import GameViewport, hud_roi, hud_x, panel_roi, panel_x
+from maapetit.agent.vision import anisotropic_scale
 
 
 class _LabeledFrame(np.ndarray):
@@ -85,7 +89,7 @@ class _FakeRuntime:
 
     def press_key(self, target, *, post_delay: float = 0.0) -> bool:
         del post_delay
-        self.keys.append(target)
+        self.keys.append(VK_Z if target == "food" else target)
         return True
 
     def click(self, x: int, y: int, *, post_delay: float = 0.0, hold_alt: bool = False) -> bool:
@@ -149,6 +153,19 @@ class _FakeFishingVision:
 
 
 class TestSafeEatingAndOvereatRecovery(unittest.TestCase):
+    def test_food_bag_needs_both_consumables_and_quick_slot(self) -> None:
+        vision = FoodVision()
+        for scale in (1.0, 0.744):
+            frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+            for name, x, y in (("tab", 1195, 189), ("slot", 114, 587)):
+                icon = anisotropic_scale(vision._load_gray(f"food_bag_{name}.png"), 1.0, scale)
+                h, w = icon.shape
+                x = hud_x(x, scale)
+                frame[y:y+h, x:x+w] = icon[:, :, None]
+                self.assertEqual(is_food_bag(frame, scale), name == "slot")
+            frame[:, 1080:] = 0
+            self.assertFalse(is_food_bag(frame, scale))
+
     def test_overeat_confirm_text_matching(self) -> None:
         self.assertTrue(is_overeat_confirm_texts(["现在似乎还不是很饿，", "需要吃饭吗？"]))
         self.assertTrue(is_overeat_confirm_texts(["似乎还是很饱，", "即便再吃也无法增"]))
@@ -411,6 +428,94 @@ class TestSafeEatingAndOvereatRecovery(unittest.TestCase):
         self.assertFalse(vision.inspect_resident(frame, hud_clear=True, now=0.0).should_eat)
         self.assertTrue(vision.inspect_resident(frame, hud_clear=True, now=0.6).should_eat)
 
+    def test_ultrawide_squeeze_keeps_food_hud_and_empty_slot_judgement(self) -> None:
+        """21:9 squeezes the bottom-right [Z] HUD; `food_configured` must survive that.
+
+        `normalize()` squeezes the whole 21:9 width into 1280 px, so the quick-eat HUD
+        arrives `horizontal_scale` narrower (0.744) and shifted towards the right edge.
+        Before the squeeze-aware detector the keycap never matched, `hud_visible` stayed
+        False and every empty-slot check read as "快捷栏没食物了".
+        """
+        for size in ((1920, 1080), (3440, 1440), (2560, 1080), (3840, 1600)):
+            viewport = GameViewport(size, 0, size[1])
+            scale = viewport.horizontal_scale
+            with self.subTest(size=size, scale=round(scale, 3)):
+                vision = FoodVision(horizontal_scale_fn=lambda s=scale: s)
+
+                def render(*, configured: bool, zero: bool = False) -> np.ndarray:
+                    frame = np.full((720, 1280, 3), (210, 222, 220), dtype=np.uint8)
+                    slot_x, slot_y, _, _ = hud_roi(FOOD_SLOT_ROI, scale)
+                    if configured:
+                        right = hud_x(FOOD_SLOT_ROI[0] + FOOD_SLOT_ROI[2], scale)
+                        frame[slot_y + 4:slot_y + 48, slot_x + 4:right] = (40, 180, 210)
+                    else:
+                        icon = anisotropic_scale(vision._empty_gray, 1.0, scale)
+                        ih, iw = icon.shape
+                        frame[slot_y + 4:slot_y + 4 + ih, slot_x + 4:slot_x + 4 + iw] = icon[:, :, None]
+                    key = anisotropic_scale(vision._z_tpl, 1.0, scale)
+                    kh, kw = key.shape[:2]
+                    key_x, key_y, _, _ = hud_roi(FOOD_Z_ROI, scale)
+                    frame[key_y + 4:key_y + 4 + kh, key_x + 4:key_x + 4 + kw] = key
+                    if zero:
+                        glyph = anisotropic_scale(vision._zero_shape, 1.0, scale)
+                        gh, gw = glyph.shape[:2]
+                        zero_x = hud_x(FOOD_Z_ROI[0] + 4 - 61, scale)
+                        zero_y = FOOD_Z_ROI[1] + 4 - 31
+                        frame[zero_y:zero_y + gh, zero_x:zero_x + gw][glyph > 127] = (45, 125, 240)
+                    return frame
+
+                full = vision.inspect(render(configured=True))
+                self.assertTrue(full.hud_visible)
+                self.assertTrue(full.food_configured)
+                self.assertFalse(full.should_eat)
+
+                empty = vision.inspect(render(configured=False))
+                self.assertTrue(empty.hud_visible)
+                self.assertFalse(empty.food_configured)
+                self.assertFalse(empty.should_eat)
+
+                hungry = vision.inspect(render(configured=True, zero=True))
+                self.assertTrue(hungry.hud_visible)
+                self.assertTrue(hungry.food_configured)
+                self.assertTrue(hungry.hunger_zero)
+                self.assertTrue(hungry.should_eat)
+
+                starved = vision.inspect(render(configured=False, zero=True))
+                self.assertTrue(starved.hud_visible)
+                self.assertTrue(starved.hunger_zero)
+                self.assertFalse(starved.food_configured)
+                self.assertFalse(starved.should_eat)
+
+    def test_ultrawide_centred_stamina_toast_shrinks_into_the_16x9_band(self) -> None:
+        """The `没有力气` toast is centred, so 21:9 shrinks it around the centre, not the edge."""
+        for size in ((1920, 1080), (3440, 1440), (2560, 1080)):
+            viewport = GameViewport(size, 0, size[1])
+            scale = viewport.horizontal_scale
+            with self.subTest(size=size, scale=round(scale, 3)):
+                vision = FoodVision(horizontal_scale_fn=lambda s=scale: s)
+                frame = np.full((720, 1280, 3), (210, 222, 220), dtype=np.uint8)
+                slot_x, slot_y, _, _ = hud_roi(FOOD_SLOT_ROI, scale)
+                frame[slot_y + 4:slot_y + 48, slot_x + 4:slot_x + 44] = (40, 180, 210)
+                key = anisotropic_scale(vision._z_tpl, 1.0, scale)
+                key_x, key_y, _, _ = hud_roi(FOOD_Z_ROI, scale)
+                frame[key_y + 4:key_y + 4 + key.shape[0], key_x + 4:key_x + 4 + key.shape[1]] = key
+
+                toast_x, toast_y, toast_w, toast_h = panel_roi(LOW_STAMINA_TOAST_ROI, scale)
+                frame[toast_y + 26:toast_y + 72, toast_x:toast_x + toast_w] = (66, 72, 79)
+                glyph = anisotropic_scale(vision._no_stamina_gray, 1.0, scale)
+                gh, gw = glyph.shape
+                glyph_x = panel_x(LOW_STAMINA_TOAST_ROI[0] + 22, scale)
+                frame[toast_y + 37:toast_y + 37 + gh, glyph_x:glyph_x + gw] = np.repeat(
+                    glyph[:, :, None], 3, axis=2
+                )
+
+                status = vision.inspect(frame)
+                self.assertTrue(status.hud_visible)
+                self.assertTrue(status.food_configured)
+                self.assertTrue(status.low_stamina_toast)
+                self.assertGreaterEqual(status.toast_score, LOW_STAMINA_TOAST_CC_THRESHOLD)
+                self.assertTrue(status.should_eat)
+
     def test_perform_safe_eat_waits_for_slow_animation_without_double_z(self) -> None:
         # Hunger stays 0 for 3 polls while chewing (~1.5-2.0s), then updates to >0 on poll 4.
         rt = _FakeRuntime(
@@ -433,7 +538,7 @@ class TestSafeEatingAndOvereatRecovery(unittest.TestCase):
         self.assertEqual(eaten, 1)
         self.assertEqual(str(latest), "full")
         # Must press Z exactly ONCE — no premature double-Z!
-        self.assertEqual(rt.keys, ["food"])
+        self.assertEqual(rt.keys, [VK_Z])
 
     def test_perform_safe_eat_cancels_overeat_modal_and_stops_loop(self) -> None:
         cancel_box = (480, 460, 110, 38)
@@ -464,7 +569,7 @@ class TestSafeEatingAndOvereatRecovery(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(eaten, 0)
         self.assertEqual(str(latest), "full")
-        self.assertEqual(rt.keys, ["food"])
+        self.assertEqual(rt.keys, [VK_Z])
         self.assertEqual(rt.clicked_boxes, [cancel_box])
 
     def test_dismiss_overeat_confirm_falls_back_to_escape(self) -> None:
@@ -523,7 +628,7 @@ class TestSafeEatingAndOvereatRecovery(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(eaten, 1)
         self.assertEqual(str(latest), "idle_full_hidden_z")
-        self.assertEqual(rt.keys, ["food"])
+        self.assertEqual(rt.keys, [VK_Z])
 
     def test_perform_safe_eat_recovers_after_overeat_cancel_when_full_hides_z_hud(self) -> None:
         cancel_box = (881, 418, 47, 29)
@@ -557,7 +662,7 @@ class TestSafeEatingAndOvereatRecovery(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(eaten, 0)
         self.assertEqual(str(latest), "idle_full_hidden_z")
-        self.assertEqual(rt.keys, ["food"])
+        self.assertEqual(rt.keys, [VK_Z])
         self.assertEqual(rt.clicked_boxes, [cancel_box])
 
     def test_perform_safe_eat_recovers_after_overeat_cancel_without_idle_hud_fn_when_z_autohides(self) -> None:
@@ -589,7 +694,7 @@ class TestSafeEatingAndOvereatRecovery(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(eaten, 0)
         self.assertEqual(str(latest), "idle_full_hidden_z")
-        self.assertEqual(rt.keys, ["food"])
+        self.assertEqual(rt.keys, [VK_Z])
         self.assertEqual(rt.clicked_boxes, [cancel_box])
 
     def test_unpacked_cn_en_overeat_and_miracle_dish_texts(self) -> None:
@@ -686,7 +791,7 @@ class TestSafeEatingAndOvereatRecovery(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(eaten, 0)
         self.assertEqual(str(latest), "idle_full_hidden_z")
-        self.assertEqual(rt.keys, ["food"])
+        self.assertEqual(rt.keys, [VK_Z])
         self.assertEqual(rt.clicked_boxes, [cancel_box])
         self.assertTrue(any(hold_alt for _, _, hold_alt in alt_clicks))
 
@@ -740,7 +845,7 @@ class TestSafeEatingAndOvereatRecovery(unittest.TestCase):
                 self.assertTrue(ok)
                 self.assertEqual(eaten, 1)
                 self.assertEqual(str(latest), "idle_full_hidden_z")
-                self.assertEqual(rt.keys, ["food"])
+                self.assertEqual(rt.keys, [VK_Z])
                 self.assertEqual(rt.clicked_boxes, [expected_box])
                 self.assertTrue(any("已自动确认食用" in msg for msg in rt.logs))
 
@@ -1046,7 +1151,7 @@ class TestMonthlyCardAndBlockingPopupRecovery(unittest.TestCase):
         self.assertNotIn(0, adapter.buttons)
 
     def test_dismiss_fishing_blocking_popup_closes_phone_menu_and_quick_food_panel(self) -> None:
-        pressed: list[int | str] = []
+        pressed: list[str] = []
 
         class _MenuRuntime:
             stopped = False
@@ -1056,7 +1161,7 @@ class TestMonthlyCardAndBlockingPopupRecovery(unittest.TestCase):
                 self._frames = list(frames)
                 self._ocr_map = ocr_map
 
-            def sleep(self, _seconds: float) -> None:
+            def sleep(self, seconds):
                 pass
 
             def capture(self):
@@ -1066,7 +1171,7 @@ class TestMonthlyCardAndBlockingPopupRecovery(unittest.TestCase):
                 del roi
                 return list(self._ocr_map.get(str(frame), ()))
 
-            def press_key(self, vk: int | str, *, post_delay: float = 0.0) -> bool:
+            def press_key(self, vk: str, *, post_delay: float = 0.0) -> bool:
                 del post_delay
                 pressed.append(vk)
                 return True
@@ -1112,7 +1217,7 @@ class TestMonthlyCardAndBlockingPopupRecovery(unittest.TestCase):
 
         # 3. Quick-food / backpack panel ("力气耗尽时可依次食用") closes via Esc.
         rt_food = _MenuRuntime(
-            frames=["food_panel", "food_panel", "hud_rod", "hud_rod"],
+            frames=["food_panel", "food_panel", "food_panel", "hud_rod", "hud_rod"],
             ocr_map={
                 "food_panel": [_FakeOCRHit("力气耗尽时可依次食用", box=(200, 541, 173, 18))],
                 "hud_rod": [],
@@ -1121,6 +1226,19 @@ class TestMonthlyCardAndBlockingPopupRecovery(unittest.TestCase):
         cleared_food, latest_food = dismiss_fishing_blocking_popup(rt_food, _labeled_frame("food_panel"))
         self.assertTrue(cleared_food)
         self.assertEqual(str(latest_food), "hud_rod")
+        self.assertEqual(pressed, ["menu"])
+
+        # Already gone on the live frame: another Esc would open the phone.
+        pressed.clear()
+        cleared, latest = dismiss_fishing_blocking_popup(rt_food, _labeled_frame("food_panel"))
+        self.assertFalse(cleared)
+        self.assertEqual(str(latest), "hud_rod")
+        self.assertEqual(pressed, [])
+
+        # A stuck menu must not trigger an Esc burst or a false dismissal.
+        rt_phone._frames = ["phone"] * 12
+        cleared, _ = dismiss_fishing_blocking_popup(rt_phone, _labeled_frame("phone"))
+        self.assertFalse(cleared)
         self.assertEqual(pressed, ["menu"])
 
     def test_coastal_reel_dismiss_popup_callback_handles_tuple_and_bool(self) -> None:
@@ -1268,10 +1386,8 @@ class TestMonthlyCardAndBlockingPopupRecovery(unittest.TestCase):
         cleared, latest = dismiss_fishing_blocking_popup(rt, _labeled_frame("monthly_card"))
         self.assertTrue(cleared)
         self.assertEqual(str(latest), "hud_rod")
-        # Step 1: plain click at default bottom point (640, 675);
-        # Step 2: still on monthly_card -> escalate with hold_alt=True at matched prompt center (640, 596);
-        # Step 3: transitioned to reward_overlay -> resets attempt counter and clicks (640, 675) cleanly.
-        self.assertEqual(calls, [(640, 675, False), (640, 596, True), (640, 675, False)])
+        # Escalate only the modifier; never retry on a reward icon or prompt.
+        self.assertEqual(calls, [(160, 540, False), (160, 540, True), (160, 540, False)])
 
     def test_dismiss_blocking_popup_rejects_recharge_body_even_when_prompt_matches(self) -> None:
         from maapetit.agent import fishing_vision as fv_mod

@@ -30,12 +30,8 @@ docs/
 │   │   ├── connection.md                  # 连接、画面与 HDR
 │   │   ├── features/                      # 功能与任务队列
 │   │   │   ├── README.md                  # 预设、队列操作、游戏启停与定时推送
-│   │   │   ├── daily.md                   # 日常领奖与自动寻路
-│   │   │   ├── fishing.md                 # 自动钓鱼（海岸巡逻 / 星空街市 / 定点）
-│   │   │   ├── cooking.md                 # 自动做菜
-│   │   │   ├── tree-chopping.md           # 自动砍树（白线路线）
+│   │   │   ├── fishing.md                 # 自动钓鱼（海岸巡逻 / 星空街市 / 鱼塘）
 │   │   │   ├── resident-assist.md         # 常驻辅助（11 项）
-│   │   │   └── workbenches.md             # 内置规划工作台（农作物 / 花朵 / 料理）
 │   │   ├── settings.md                    # 设置、主题与更新
 │   │   ├── ai-assistant.md                # AI 助手与 MCP 接入
 │   │   └── faq.md                         # 常见问题与排障
@@ -51,6 +47,7 @@ docs/
 │       ├── custom-agent.md                # Agent 扩展开发
 │       ├── testing-and-ci.md              # 测试、CI 与发布
 │       ├── contributing.md                # 参与贡献与 PR 指南
+│       ├── non-goals.md                   # 功能永久不予实现声明
 │       └── documentation-guidelines.md    # 文档编写规范
 └── en-us/                                 # English documentation (1:1 mirror of zh-cn/)
     ├── README.md

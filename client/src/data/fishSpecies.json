@@ -1,0 +1,2374 @@
+{
+  "creatures": [
+    {
+      "id": "41009",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "红纹刺鳅",
+        "zh-TW": "紅紋刺鰍",
+        "en": "Fire Eel"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "lowlake",
+      "price": 35,
+      "regions": []
+    },
+    {
+      "id": "41010",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "玫瑰鿕",
+        "zh-TW": "玫瑰斑馬魚",
+        "en": "Rose Danio"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "lowlake",
+      "price": 37,
+      "regions": []
+    },
+    {
+      "id": "41016",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "哲罗鲑",
+        "zh-TW": "哲羅鮭",
+        "en": "Taimen"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "highlake",
+      "price": 220,
+      "regions": []
+    },
+    {
+      "id": "41024",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "香鱼",
+        "zh-TW": "香魚",
+        "en": "Sweetfish"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 16,
+      "regions": []
+    },
+    {
+      "id": "41049",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "红绿灯鱼",
+        "zh-TW": "日光燈魚",
+        "en": "Neon Tetra"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 37,
+      "regions": []
+    },
+    {
+      "id": "41051",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "暗雷龙",
+        "zh-TW": "黑雷龍魚",
+        "en": "Obscure Snakehead"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "highlake",
+      "price": 180,
+      "regions": []
+    },
+    {
+      "id": "41067",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "蓝刀鱼",
+        "zh-TW": "奇力魚",
+        "en": "Sharpbelly"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "highlake",
+      "price": 16,
+      "regions": []
+    },
+    {
+      "id": "41068",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "亚东鲑",
+        "zh-TW": "褐鱒",
+        "en": "River Trout"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "waterfall",
+      "price": 170,
+      "regions": []
+    },
+    {
+      "id": "41252",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "金翅雀鲷",
+        "zh-TW": "刻齒雀鯛",
+        "en": "Yellowback Demoiselle"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 16,
+      "regions": []
+    },
+    {
+      "id": "41257",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "宅泥鱼",
+        "zh-TW": "三帶圓雀鯛",
+        "en": "Whitetail Dascyllus"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 38,
+      "regions": []
+    },
+    {
+      "id": "41260",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "松毬鱼",
+        "zh-TW": "松球魚",
+        "en": "Golden Pinecone Fish"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 30,
+      "regions": []
+    },
+    {
+      "id": "41265",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "烛光鱼",
+        "zh-TW": "燭光魚",
+        "en": "Spiny Hatchetfish"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 44,
+      "regions": []
+    },
+    {
+      "id": "41266",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "黄身海猪鱼",
+        "zh-TW": "黃身海豬魚",
+        "en": "Canary Wrasse"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 38,
+      "regions": []
+    },
+    {
+      "id": "41269",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "红薄荷神仙鱼",
+        "zh-TW": "紅薄荷神仙魚",
+        "en": "Peppermint Angelfish"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 190,
+      "regions": []
+    },
+    {
+      "id": "41278",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "革鲹",
+        "zh-TW": "革鰺",
+        "en": "Leatherjacket Fish"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 38,
+      "regions": []
+    },
+    {
+      "id": "41279",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "黄金蝶鱼",
+        "zh-TW": "黃金蝶",
+        "en": "Bluecheek Butterflyfish"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 156,
+      "regions": []
+    },
+    {
+      "id": "41293",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "皇帝星斑",
+        "zh-TW": "皇帝星斑",
+        "en": "Black-Saddled Coral Grouper"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 162,
+      "regions": []
+    },
+    {
+      "id": "41004",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "斑腰单孔鲀",
+        "zh-TW": "斑腰單孔魨",
+        "en": "Target Puffer"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 37,
+      "regions": []
+    },
+    {
+      "id": "41005",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "金球鲀",
+        "zh-TW": "金球魨",
+        "en": "Golden Puffer"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 37,
+      "regions": []
+    },
+    {
+      "id": "41077",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "鳇鱼",
+        "zh-TW": "鰉魚",
+        "en": "Kaluga"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "lowlake",
+      "price": 197,
+      "regions": []
+    },
+    {
+      "id": "41079",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "巨骨舌鱼",
+        "zh-TW": "巨骨舌魚",
+        "en": "Arapaima"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 153,
+      "regions": []
+    },
+    {
+      "id": "41080",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "樱鳟",
+        "zh-TW": "櫻鱒",
+        "en": "Cherry Salmon"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "waterfall",
+      "price": 37,
+      "regions": []
+    },
+    {
+      "id": "41081",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "翡翠斑马鱼",
+        "zh-TW": "翡翠斑馬魚",
+        "en": "Zebrafish"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 43,
+      "regions": []
+    },
+    {
+      "id": "41083",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "暗纹东方鲀",
+        "zh-TW": "暗紋多紀魨",
+        "en": "Obscure Pufferfish"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "highlake",
+      "price": 16,
+      "regions": []
+    },
+    {
+      "id": "41084",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "鲫鱼",
+        "zh-TW": "鯽魚",
+        "en": "Goldfish"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 17,
+      "regions": []
+    },
+    {
+      "id": "41085",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "鳄雀鳝",
+        "zh-TW": "鱷雀鱔",
+        "en": "Alligator Gar"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "highlake",
+      "price": 152,
+      "regions": []
+    },
+    {
+      "id": "41086",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "彩虹鱥",
+        "zh-TW": "彩虹鱥",
+        "en": "Rainbow Shiner"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "highlake",
+      "price": 40,
+      "regions": []
+    },
+    {
+      "id": "41087",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "闪光银板",
+        "zh-TW": "閃光銀板魚",
+        "en": "Silver Pacu"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 36,
+      "regions": []
+    },
+    {
+      "id": "41088",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "糖果斑点鳅",
+        "zh-TW": "糖果斑點鰍",
+        "en": "Gold Leopard Dojo Loach"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 39,
+      "regions": []
+    },
+    {
+      "id": "41298",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "鳕鱼",
+        "zh-TW": "鱈魚",
+        "en": "Cod"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 43,
+      "regions": []
+    },
+    {
+      "id": "41299",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "虎河鲀",
+        "zh-TW": "虎河魨",
+        "en": "Tiger Puffer"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 33,
+      "regions": []
+    },
+    {
+      "id": "41300",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "彩虹仙女龙鱼",
+        "zh-TW": "彩虹仙女龍魚",
+        "en": "Orangeback Fairy-Wrasse"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 206,
+      "regions": []
+    },
+    {
+      "id": "41301",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "小鳞犬牙鱼",
+        "zh-TW": "小鱗犬牙南極魚",
+        "en": "Smallscale Toothfish"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 34,
+      "regions": []
+    },
+    {
+      "id": "41302",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "海草龙鱼",
+        "zh-TW": "草海龍",
+        "en": "Seagrass Wrasse"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 184,
+      "regions": []
+    },
+    {
+      "id": "41303",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "黄脚立",
+        "zh-TW": "黃鰭棘鯛",
+        "en": "Yellowfin Seabream"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 15,
+      "regions": []
+    },
+    {
+      "id": "41304",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "赤魟",
+        "zh-TW": "赤魟",
+        "en": "Red Stingray"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 36,
+      "regions": []
+    },
+    {
+      "id": "41305",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "云纹蛇鳝",
+        "zh-TW": "雲紋蛇鱔",
+        "en": "Snowflake Moray"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 34,
+      "regions": []
+    },
+    {
+      "id": "41307",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "翻车鲀",
+        "zh-TW": "翻車魚",
+        "en": "Ocean Sunfish"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 182,
+      "regions": []
+    },
+    {
+      "id": "41309",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "东星斑",
+        "zh-TW": "東星斑",
+        "en": "Leopard Coral Grouper"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 33,
+      "regions": []
+    },
+    {
+      "id": "41012",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "青鱼",
+        "zh-TW": "青魚",
+        "en": "Black Carp"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 16,
+      "regions": []
+    },
+    {
+      "id": "41015",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "白云金丝鱼",
+        "zh-TW": "唐魚",
+        "en": "White Cloud Minnow"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "lowlake",
+      "price": 31,
+      "regions": []
+    },
+    {
+      "id": "41048",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "水虎鱼",
+        "zh-TW": "食人魚",
+        "en": "Piranha"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 16,
+      "regions": []
+    },
+    {
+      "id": "41050",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "地图鱼",
+        "zh-TW": "地圖魚",
+        "en": "Oscar"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "lowlake",
+      "price": 40,
+      "regions": []
+    },
+    {
+      "id": "41264",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "花鮨",
+        "zh-TW": "花鮨",
+        "en": "Pink Square Anthias"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 45,
+      "regions": []
+    },
+    {
+      "id": "41268",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "蓝带荷包鱼",
+        "zh-TW": "荷包魚",
+        "en": "Bluelined Angelfish"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 16,
+      "regions": []
+    },
+    {
+      "id": "41277",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "鳀鱼",
+        "zh-TW": "鯷魚",
+        "en": "Anchovy"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 16,
+      "regions": []
+    },
+    {
+      "id": "41280",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "红点石斑鱼",
+        "zh-TW": "紅點石斑魚",
+        "en": "Red Hind"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 36,
+      "regions": []
+    },
+    {
+      "id": "41002",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "草鱼",
+        "zh-TW": "草魚",
+        "en": "Grass Carp"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 14,
+      "regions": []
+    },
+    {
+      "id": "41003",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "虹鳟",
+        "zh-TW": "虹鱒",
+        "en": "Rainbow Trout"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "highlake",
+      "price": 38,
+      "regions": []
+    },
+    {
+      "id": "41006",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "食蚊鱼",
+        "zh-TW": "大肚魚",
+        "en": "Mosquitofish"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 15,
+      "regions": []
+    },
+    {
+      "id": "41007",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "一眉道人鱼",
+        "zh-TW": "一眉道人魚",
+        "en": "Red-Line Torpedo Barb"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "lowlake",
+      "price": 43,
+      "regions": []
+    },
+    {
+      "id": "41008",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "红月雷龙",
+        "zh-TW": "紅月雷龍",
+        "en": "Redmoon Snakehead"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "waterfall",
+      "price": 180,
+      "regions": []
+    },
+    {
+      "id": "41011",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "太阳鱼",
+        "zh-TW": "太陽魚",
+        "en": "Bluegill"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 36,
+      "regions": [
+        "hexia-h83",
+        "hexia-h84",
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41013",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "青鳉",
+        "zh-TW": "青鱂",
+        "en": "Rice Fish"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "lowlake",
+      "price": 38,
+      "regions": [
+        "hexia-h83",
+        "hexia-h84",
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41014",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "阴影钝鲈",
+        "zh-TW": "陰影鈍鱸",
+        "en": "Shadow Bass"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 39,
+      "regions": [
+        "hexia-h83",
+        "hexia-h84",
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41017",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "金鳟",
+        "zh-TW": "金鱒",
+        "en": "Golden Rainbow Trout"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "highlake",
+      "price": 180,
+      "regions": []
+    },
+    {
+      "id": "41018",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "红鲑",
+        "zh-TW": "紅鉤吻鮭",
+        "en": "Sockeye Salmon"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 130,
+      "regions": [
+        "hexia-h83",
+        "hexia-h84",
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41019",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "罗非鱼",
+        "zh-TW": "吳郭魚",
+        "en": "Black Tilapia"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 14,
+      "regions": []
+    },
+    {
+      "id": "41058",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "红钻吸鳅",
+        "zh-TW": "紅鑽吸鰍",
+        "en": "Red-Spotted Loach"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "highlake",
+      "price": 36,
+      "regions": []
+    },
+    {
+      "id": "41059",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "蛇仔鱼",
+        "zh-TW": "蛇魚",
+        "en": "Eel Loach"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "waterfall",
+      "price": 16,
+      "regions": []
+    },
+    {
+      "id": "41060",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "鹿斑浅黄锦鲤",
+        "zh-TW": "鹿斑淺黃錦鯉",
+        "en": "Yellow Dappled Koi"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "highlake",
+      "price": 34,
+      "regions": []
+    },
+    {
+      "id": "41061",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "马口鱼",
+        "zh-TW": "馬口魚",
+        "en": "Hooksnout Carp"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 16,
+      "regions": []
+    },
+    {
+      "id": "41062",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "彩石鳑鲏",
+        "zh-TW": "彩石鰟鮍",
+        "en": "Light's Bitterling"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 36,
+      "regions": []
+    },
+    {
+      "id": "41069",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "红纹鳜",
+        "zh-TW": "紅紋鱖",
+        "en": "Red-Striped Perch"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 38,
+      "regions": [
+        "hexia-h83",
+        "hexia-h84",
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41070",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "花鳅",
+        "zh-TW": "花鰍",
+        "en": "Spined Loach"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 33,
+      "regions": [
+        "hexia-h83",
+        "hexia-h84",
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41074",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "大马哈鱼",
+        "zh-TW": "大馬哈魚",
+        "en": "Chum Salmon"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 33,
+      "regions": []
+    },
+    {
+      "id": "41075",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "池沼公鱼",
+        "zh-TW": "池沼公魚",
+        "en": "Pond Smelt"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 38,
+      "regions": []
+    },
+    {
+      "id": "41251",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "红衫鱼",
+        "zh-TW": "金線魚",
+        "en": "Golden Threadfin Bream"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 16,
+      "regions": []
+    },
+    {
+      "id": "41253",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "青衣鱼",
+        "zh-TW": "舒氏豬齒魚",
+        "en": "Blackspot Tuskfish"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 197,
+      "regions": []
+    },
+    {
+      "id": "41254",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "银鲳",
+        "zh-TW": "白鯧",
+        "en": "Silver Pomfret"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 16,
+      "regions": []
+    },
+    {
+      "id": "41255",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "花尾燕魟",
+        "zh-TW": "花尾燕魟",
+        "en": "Longtail Butterfly Ray"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 177,
+      "regions": [
+        "hexia-h83",
+        "hexia-h84",
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41256",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "蓝唐王鱼",
+        "zh-TW": "擬刺尾鯛",
+        "en": "Regal Tang"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 44,
+      "regions": [
+        "hexia-h83",
+        "hexia-h84",
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41258",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "黑带软棘鱼",
+        "zh-TW": "黑帶軟棘魚",
+        "en": "Blue Blanquillo"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 31,
+      "regions": [
+        "hexia-h83",
+        "hexia-h84",
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41259",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "月亮鱼",
+        "zh-TW": "月魚",
+        "en": "Moonfish"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 189,
+      "regions": []
+    },
+    {
+      "id": "41261",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "主刺盖鱼",
+        "zh-TW": "主刺蓋魚",
+        "en": "Emperor Angelfish"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 37,
+      "regions": []
+    },
+    {
+      "id": "41262",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "大黄鱼",
+        "zh-TW": "大黃魚",
+        "en": "Large Yellow Croaker"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 38,
+      "regions": [
+        "hexia-h83",
+        "hexia-h84",
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41263",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "沙丁鱼",
+        "zh-TW": "沙丁魚",
+        "en": "Sardine"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 15,
+      "regions": []
+    },
+    {
+      "id": "41267",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "美丽月蝶鱼",
+        "zh-TW": "美麗月蝶魚",
+        "en": "Ornate Angelfish"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 189,
+      "regions": []
+    },
+    {
+      "id": "41270",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "鲑鱼",
+        "zh-TW": "鮭魚",
+        "en": "Bay Salmon"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 14,
+      "regions": []
+    },
+    {
+      "id": "41285",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "箱鲀",
+        "zh-TW": "箱魨",
+        "en": "Yellow Boxfish"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 38,
+      "regions": []
+    },
+    {
+      "id": "41286",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "遮目鱼",
+        "zh-TW": "虱目魚",
+        "en": "Milkfish"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 16,
+      "regions": []
+    },
+    {
+      "id": "41287",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "小丑鱼",
+        "zh-TW": "小丑魚",
+        "en": "Clownfish"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 36,
+      "regions": [
+        "hexia-h83",
+        "hexia-h84",
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41288",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "双带狐狸鱼",
+        "zh-TW": "雙帶狐鯛",
+        "en": "Barred Spinefoot"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 40,
+      "regions": [
+        "hexia-h83",
+        "hexia-h84",
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41001",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "三色锦鲤",
+        "zh-TW": "三色錦鯉",
+        "en": "Calico Koi"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 35,
+      "regions": [
+        "hexia-h83"
+      ]
+    },
+    {
+      "id": "41020",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "彩虹鲷",
+        "zh-TW": "彩虹鯛",
+        "en": "Red Tilapia"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 16,
+      "regions": []
+    },
+    {
+      "id": "41021",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "黄金鳉",
+        "zh-TW": "黃金鱂",
+        "en": "Golden Wonder Killifish"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 39,
+      "regions": [
+        "hexia-h83"
+      ]
+    },
+    {
+      "id": "41022",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "青竹鱼",
+        "zh-TW": "倒刺䰾",
+        "en": "Phoenix Barb"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 41,
+      "regions": [
+        "hexia-h83"
+      ]
+    },
+    {
+      "id": "41023",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "小盾鳢",
+        "zh-TW": "小盾鱧",
+        "en": "Giant Snakehead"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 167,
+      "regions": [
+        "hexia-h83"
+      ]
+    },
+    {
+      "id": "41064",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "费氏舌鳎",
+        "zh-TW": "費氏舌鰨",
+        "en": "River Tonguesole"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 146,
+      "regions": [
+        "hexia-h83"
+      ]
+    },
+    {
+      "id": "41066",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "彩虹雷龙",
+        "zh-TW": "彩虹雷龍",
+        "en": "Dwarf Snakehead"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 160,
+      "regions": [
+        "hexia-h83"
+      ]
+    },
+    {
+      "id": "41119",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "大头蚓鳗",
+        "zh-TW": "大頭蚓鰻",
+        "en": "Spaghetti Eel"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 185,
+      "regions": []
+    },
+    {
+      "id": "41271",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "小黄鱼",
+        "zh-TW": "小黃魚",
+        "en": "Small Yellow Croaker"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 16,
+      "regions": []
+    },
+    {
+      "id": "41272",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "青点鹦嘴鱼",
+        "zh-TW": "藍點鸚哥魚",
+        "en": "Blue Trim Parrotfish"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 37,
+      "regions": [
+        "hexia-h83"
+      ]
+    },
+    {
+      "id": "41273",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "横带唇鱼",
+        "zh-TW": "橫帶唇魚",
+        "en": "Red-Breasted Wrasse"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 40,
+      "regions": [
+        "hexia-h83"
+      ]
+    },
+    {
+      "id": "41274",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "甲尻鱼",
+        "zh-TW": "甲尻魚",
+        "en": "Royal Angelfish"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 37,
+      "regions": [
+        "hexia-h83"
+      ]
+    },
+    {
+      "id": "41275",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "豹纹魟",
+        "zh-TW": "豹紋魟",
+        "en": "Leopard Whipray"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 122,
+      "regions": [
+        "hexia-h83"
+      ]
+    },
+    {
+      "id": "41289",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "蓝鳍金枪鱼",
+        "zh-TW": "南方黑鮪",
+        "en": "Giant Bluefin Tuna"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 185,
+      "regions": [
+        "hexia-h83"
+      ]
+    },
+    {
+      "id": "41290",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "香拟花鮨",
+        "zh-TW": "香擬花鮨",
+        "en": "Fairy Basslet"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 180,
+      "regions": [
+        "hexia-h83"
+      ]
+    },
+    {
+      "id": "41292",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "多宝鱼",
+        "zh-TW": "多寶魚",
+        "en": "Turbot"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 14,
+      "regions": []
+    },
+    {
+      "id": "41052",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "黑珍珠鱂",
+        "zh-TW": "黑鰭澳小鱂",
+        "en": "Blackfin Pearlfish"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 33,
+      "regions": [
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41053",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "帝王三间鱼",
+        "zh-TW": "帝王三間魚",
+        "en": "Speckled Peacock Bass"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 37,
+      "regions": [
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41054",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "草绳恐龙鱼",
+        "zh-TW": "草繩恐龍",
+        "en": "Ropefish"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 173,
+      "regions": [
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41055",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "蓝翼蓝珍珠",
+        "zh-TW": "藍翼藍珍珠",
+        "en": "Blue Neon Cichlid"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 141,
+      "regions": [
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41056",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "暴君银板",
+        "zh-TW": "暴君銀板",
+        "en": "Orange-Blotched Pacu"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 183,
+      "regions": [
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41071",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "淡黑镊丽鱼",
+        "zh-TW": "淡黑鑷麗魚",
+        "en": "Electric Yellow Cichlid"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 16,
+      "regions": []
+    },
+    {
+      "id": "41072",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "七彩水晶旗",
+        "zh-TW": "七彩水晶旗",
+        "en": "Hummingbird Tetra"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 38,
+      "regions": [
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41073",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "电光毒药灯",
+        "zh-TW": "電光毒藥燈",
+        "en": "Royal Tetra"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 161,
+      "regions": [
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41276",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "蓝刺尾鱼",
+        "zh-TW": "藍倒吊",
+        "en": "Blue Tang"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 44,
+      "regions": [
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41281",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "四线拉隆鱼",
+        "zh-TW": "四線拉隆魚",
+        "en": "Four-Line Wrasse"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 38,
+      "regions": [
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41282",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "黄鳍金枪鱼",
+        "zh-TW": "黃鰭鮪",
+        "en": "Yellowfin Tuna"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 180,
+      "regions": [
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41283",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "虹彩鹦嘴鱼",
+        "zh-TW": "虹彩鸚哥魚",
+        "en": "Rainbow Parrotfish"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 168,
+      "regions": [
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41284",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "鞭尾魟",
+        "zh-TW": "鞭尾魟",
+        "en": "Whiptail Stingray"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 180,
+      "regions": [
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41295",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "弓纹刺盖鱼",
+        "zh-TW": "弓紋刺蓋魚",
+        "en": "Gray Angelfish"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 17,
+      "regions": []
+    },
+    {
+      "id": "41296",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "大牙斑鲆",
+        "zh-TW": "大齒斑鮃",
+        "en": "Largetooth Flounder"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 14,
+      "regions": []
+    },
+    {
+      "id": "41297",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "角鳎",
+        "zh-TW": "角鰨",
+        "en": "Unicorn Sole"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 33,
+      "regions": [
+        "taffeh-t31"
+      ]
+    },
+    {
+      "id": "41082",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "银鱼",
+        "zh-TW": "銀魚",
+        "en": "Noodlefish"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 16,
+      "regions": [
+        "hexia-h84"
+      ]
+    },
+    {
+      "id": "41097",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "淡红墨头鱼",
+        "zh-TW": "淡紅墨頭魚",
+        "en": "Red Garra"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 20,
+      "regions": [
+        "hexia-h84"
+      ]
+    },
+    {
+      "id": "41098",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "薄荷炫彩灯鱼",
+        "zh-TW": "薄荷炫彩燈",
+        "en": "Mint Tetra"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 45,
+      "regions": [
+        "hexia-h84"
+      ]
+    },
+    {
+      "id": "41099",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "伯氏妊丽鱼",
+        "zh-TW": "伯氏妊麗魚",
+        "en": "Burton's Mouthbrooder"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 37,
+      "regions": [
+        "hexia-h84"
+      ]
+    },
+    {
+      "id": "41100",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "雪丽旗鳉",
+        "zh-TW": "雪麗旗鱂",
+        "en": "Lyretail Killifish"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 35,
+      "regions": [
+        "hexia-h84"
+      ]
+    },
+    {
+      "id": "41101",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "带纹狗鱼",
+        "zh-TW": "帶紋狗魚",
+        "en": "Redfin Pickerel"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 42,
+      "regions": [
+        "hexia-h84"
+      ]
+    },
+    {
+      "id": "41102",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "写鲤",
+        "zh-TW": "寫鯉",
+        "en": "Shiro Utsuri Koi"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 37,
+      "regions": [
+        "hexia-h84"
+      ]
+    },
+    {
+      "id": "41103",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "黑鱼",
+        "zh-TW": "烏鱧",
+        "en": "Argus Snakehead"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 40,
+      "regions": [
+        "hexia-h84"
+      ]
+    },
+    {
+      "id": "41104",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "银龙鱼",
+        "zh-TW": "銀龍魚",
+        "en": "Silver Arowana"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 152,
+      "regions": [
+        "hexia-h84"
+      ]
+    },
+    {
+      "id": "41105",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "多鳞沙粒魟",
+        "zh-TW": "巨型黃貂魚",
+        "en": "Giant Freshwater Stingray"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 173,
+      "regions": [
+        "hexia-h84"
+      ]
+    },
+    {
+      "id": "41106",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "白斑狗鱼",
+        "zh-TW": "白斑狗魚",
+        "en": "Whitespotted Pike"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 174,
+      "regions": [
+        "hexia-h84"
+      ]
+    },
+    {
+      "id": "41107",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "黑斑狗鱼",
+        "zh-TW": "黑斑狗魚",
+        "en": "Blackspotted Pike"
+      },
+      "sources": [
+        "钓鱼",
+        "河域钓取"
+      ],
+      "habitat": "river",
+      "price": 191,
+      "regions": [
+        "hexia-h84"
+      ]
+    },
+    {
+      "id": "41318",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "角扳机鲀",
+        "zh-TW": "角鱗魨",
+        "en": "Pinktail Triggerfish"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 16,
+      "regions": [
+        "hexia-h84"
+      ]
+    },
+    {
+      "id": "41319",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "老虎斑",
+        "zh-TW": "老虎斑",
+        "en": "Brown-Marbled Grouper"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 20,
+      "regions": [
+        "hexia-h84"
+      ]
+    },
+    {
+      "id": "41320",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "帝王鲑",
+        "zh-TW": "帝王鮭",
+        "en": "King Salmon"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 38,
+      "regions": [
+        "hexia-h84"
+      ]
+    },
+    {
+      "id": "41321",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "真多棘鳞鲀",
+        "zh-TW": "真多棘鱗魨",
+        "en": "Orangeside Triggerfish"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 39,
+      "regions": [
+        "hexia-h84"
+      ]
+    },
+    {
+      "id": "41322",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "半光密光鳃鱼",
+        "zh-TW": "半光密光鰓魚",
+        "en": "Half-And-Half Chromis"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 37,
+      "regions": [
+        "hexia-h84"
+      ]
+    },
+    {
+      "id": "41323",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "狮鲆",
+        "zh-TW": "獅鮃",
+        "en": "Leopard Flounder"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 36,
+      "regions": [
+        "hexia-h84"
+      ]
+    },
+    {
+      "id": "41324",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "豹鳎",
+        "zh-TW": "豹鰨",
+        "en": "Peacock Sole"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 41,
+      "regions": [
+        "hexia-h84"
+      ]
+    },
+    {
+      "id": "41325",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "蓝斑条尾魟",
+        "zh-TW": "藍斑條尾魟",
+        "en": "Bluespotted Ribbontail Ray"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 38,
+      "regions": [
+        "hexia-h84"
+      ]
+    },
+    {
+      "id": "41326",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "黑斑条尾魟",
+        "zh-TW": "黑斑條尾魟",
+        "en": "Round Ribbontail Ray"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 190,
+      "regions": [
+        "hexia-h84"
+      ]
+    },
+    {
+      "id": "41327",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "孔雀鲆",
+        "zh-TW": "孔雀鮃",
+        "en": "Peacock Flounder"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 166,
+      "regions": [
+        "hexia-h84"
+      ]
+    },
+    {
+      "id": "41328",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "黑鲔",
+        "zh-TW": "黑鮪魚",
+        "en": "Bluefin Tuna"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 220,
+      "regions": [
+        "hexia-h84"
+      ]
+    },
+    {
+      "id": "41329",
+      "kind": "fish",
+      "names": {
+        "zh-CN": "金黄突额隆头鱼",
+        "zh-TW": "金黃突額隆頭魚",
+        "en": "Sheepshead Wrasse"
+      },
+      "sources": [
+        "钓鱼",
+        "海域钓取"
+      ],
+      "habitat": "sea",
+      "price": 192,
+      "regions": [
+        "hexia-h84"
+      ]
+    }
+  ]
+}

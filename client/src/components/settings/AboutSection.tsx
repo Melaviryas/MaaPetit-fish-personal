@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader2, ExternalLink } from 'lucide-react';
+import { BookOpen, Loader2, ExternalLink, ScrollText, RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { useIntegrityStore, isIntegrityWarningStatus } from '@/stores/integrityStore';
+import { getIntegrityBadgeLabel, getIntegrityWarningText } from '@/components/shell/IntegrityNotice';
 import clsx from 'clsx';
 import { openUrl } from '@tauri-apps/plugin-opener';
 
 import { useAppStore } from '@/stores/appStore';
 import { useShallow } from 'zustand/react/shallow';
+import { ChangelogModal } from '../ChangelogModal';
 import { ManualWelcomeDialog } from '@/components/WelcomeDialog';
 import { getInterfaceLangKey } from '@/i18n';
 import { isTauri, loggers } from '@/utils';
+import { buildDocsUrl } from '@/utils/docsLinks';
 import {
   resolveContent,
   loadIconAsDataUrl,
@@ -25,6 +29,10 @@ interface ResolvedContent {
 
 export function AboutSection() {
   const { t } = useTranslation();
+  const integrityReport = useIntegrityStore((s) => s.report);
+  const integrityLoading = useIntegrityStore((s) => s.loading);
+  const integrityError = useIntegrityStore((s) => s.error);
+  const recheckIntegrity = useIntegrityStore((s) => s.recheck);
   const { projectInterface, interfaceTranslations, basePath, language } = useAppStore(
     useShallow((state) => ({
       projectInterface: state.projectInterface,
@@ -41,6 +49,8 @@ export function AboutSection() {
     iconPath: undefined,
   });
   const [isLoading, setIsLoading] = useState(true);
+  const [showChangelogModal, setShowChangelogModal] = useState(false);
+  const closeChangelogModal = useCallback(() => setShowChangelogModal(false), []);
   const [showWelcomeDialog, setShowWelcomeDialog] = useState(false);
   const closeWelcomeDialog = useCallback(() => setShowWelcomeDialog(false), []);
 
@@ -50,7 +60,8 @@ export function AboutSection() {
   const projectName =
     resolveI18nText(projectInterface?.label, translations) || projectInterface?.name || 'MXU';
   const officialRepositoryUrl = 'https://github.com/architect9331/MaaPetit';
-  const repositoryUrl = officialRepositoryUrl;
+  const repositoryUrl = projectInterface?.github || officialRepositoryUrl;
+  const docsCenterUrl = buildDocsUrl('', language);
   //   const version = projectInterface?.version || '0.1.0';
 
   // 解析内容（支持文件路径、URL、国际化）
@@ -111,6 +122,7 @@ export function AboutSection() {
   return (
     <section id="section-about" className="flex-1 flex flex-col gap-4">
       <h2 className="text-base font-bold text-text-primary">{t('about.title')}</h2>
+      <p className="mp-card p-4 text-sm">MaaPetit-fish-personal · 个人版 v0.6.0<br/>基于原作者 architect9331 与贡献者的 MaaPetit v0.2.6-beta.8，按 AGPL-3.0 开源。</p>
 
       {/* 项目标识与快捷动作 */}
       <div className="mp-card">
@@ -139,7 +151,7 @@ export function AboutSection() {
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h3 className="text-xl font-bold text-text-primary leading-6">MaaPetit-fish-personal</h3>
+                <h3 className="text-xl font-bold text-text-primary leading-6">{projectName}</h3>
                 {version && (
                   <span className="mp-pill mp-pill-accent font-mono">
                     {version.startsWith('v') ? version : `v${version}`}
@@ -154,7 +166,29 @@ export function AboutSection() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={docsCenterUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="open-docs-from-about"
+              title={t('docs.openCenterHint', '在浏览器中打开在线文档中心')}
+              onClick={(event) => handleOpenExternalLink(event, docsCenterUrl)}
+              className="mp-btn mp-btn-sm"
+            >
+              <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t('docs.center', '文档中心')}</span>
+              <ExternalLink className="w-3 h-3 opacity-70" aria-hidden="true" />
+            </a>
+            <button
+              type="button"
+              data-testid="open-changelog-from-about"
+              onClick={() => setShowChangelogModal(true)}
+              className="mp-btn mp-btn-sm"
+            >
+              <ScrollText className="w-3.5 h-3.5" aria-hidden="true" />
+              {t('changelog.viewButton')}
+            </button>
             {projectInterface?.welcome && (
               <button
                 type="button"
@@ -186,6 +220,50 @@ export function AboutSection() {
         </div>
       </div>
 
+      {/* 客户端完整性校验状态 */}
+      <div className="rounded-[8px] border border-border bg-bg-panel px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-2.5 min-w-0">
+          {!integrityReport ? (
+            integrityError && !integrityLoading ? (
+              <ShieldAlert className="w-4 h-4 text-text-muted shrink-0" aria-hidden="true" />
+            ) : (
+              <Loader2 className="w-4 h-4 text-text-muted animate-spin shrink-0" aria-hidden="true" />
+            )
+          ) : isIntegrityWarningStatus(integrityReport.status) ? (
+            <ShieldAlert className="w-4 h-4 text-warning shrink-0" aria-hidden="true" />
+          ) : (
+            <ShieldCheck className="w-4 h-4 text-success shrink-0" aria-hidden="true" />
+          )}
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-text-primary">
+              {integrityReport?.status === 'official_clean'
+                ? t('integrity.status.officialClean')
+                : integrityReport?.status === 'dev_build'
+                  ? t('integrity.status.devBuild')
+                  : integrityReport && isIntegrityWarningStatus(integrityReport.status)
+                    ? getIntegrityBadgeLabel(t, integrityReport)
+                    : integrityError && !integrityLoading
+                      ? t('integrity.status.unavailable')
+                      : t('integrity.status.checking')}
+            </div>
+            {integrityReport && isIntegrityWarningStatus(integrityReport.status) && (
+              <div className="text-[11px] leading-4 text-text-secondary">
+                {getIntegrityWarningText(t, integrityReport)}
+              </div>
+            )}
+          </div>
+        </div>
+        <button
+          type="button"
+          disabled={integrityLoading}
+          onClick={() => void recheckIntegrity()}
+          className="mp-btn mp-btn-sm shrink-0"
+        >
+          <RefreshCw className={clsx('w-3.5 h-3.5', integrityLoading && 'animate-spin')} aria-hidden="true" />
+          <span>{t('integrity.dialog.recheck')}</span>
+        </button>
+      </div>
+
       {/* 免费开源防骗声明（统一 1px 细边框，禁左侧 4px 粗彩条） */}
       <div className="rounded-[8px] border border-error/25 bg-error/6 px-4 py-3.5 space-y-1.5">
         <div className="text-sm font-bold text-error">{t('about.freeNoticeTitle')}</div>
@@ -209,7 +287,6 @@ export function AboutSection() {
             {officialRepositoryUrl}
           </a>
         </p>
-        <p className="text-xs leading-5 text-text-muted">{t('about.freeNoticeMirrorNote')}</p>
       </div>
 
       {/* 联系方式与许可证（上下两行左对齐） */}
@@ -268,6 +345,7 @@ export function AboutSection() {
       {showWelcomeDialog && projectInterface?.welcome && (
         <ManualWelcomeDialog onClose={closeWelcomeDialog} />
       )}
+      {showChangelogModal && <ChangelogModal onClose={closeChangelogModal} />}
     </section>
   );
 }

@@ -13,7 +13,7 @@ test('shared settings and isolated distances reach the agent',()=>{
  const config=JSON.parse(readFileSync('../tasks/Fishing.json','utf8'));
  const pi={...config,name:'MaaPetit',controller:[],resource:[]};
  const pipeline=JSON.parse(generateTaskPipelineOverride(task,pi));
- expect(pipeline.at(-1).MaaPetit_InlandLakeFishing.custom_action_param).toMatchObject({
+ expect(pipeline.at(-1).MaaPetit_PersonalRoute.custom_action_param).toMatchObject({
    summit:true,candidate:640,custom_target_catches:73,custom_max_duration_minutes:120,cast_strategy:'flick_cast',no_catch_stop_minutes:10
  });
  expect(params(mode,'second')).toMatchObject({candidate:560,custom_target_catches:73});

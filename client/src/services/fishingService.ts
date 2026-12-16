@@ -1,18 +1,16 @@
 import { create } from 'zustand';
 import { toast } from 'sonner';
 import { useAppStore } from '@/stores/appStore';
-import { normalizeAgentConfigs, type SelectedTask } from '@/types/interface';
+import { normalizeAgentConfigs } from '@/types/interface';
 import {
   connectPreferredController,
   requiresUnlockedWorkstation,
   resolvePreferredController,
 } from '@/utils/controller';
 import { computeResourcePaths } from '@/utils/resourcePath';
-import { generateTaskPipelineOverride } from '@/utils/pipelineOverride';
 import { buildPiEnvVars } from '@/utils/piEnv';
 import { getInterfaceLangKey } from '@/i18n';
 import { isTauri } from '@/utils/paths';
-import { focusWindow } from '@/utils/windowUtils';
 import { startGlobalCallbackListener, waitForCtrlResult, waitForResResult, waitForTaskResult } from '@/components/connection/callbackCache';
 import { maaService } from './maaService';
 import { dailyWindowReserved, reserveDailyWindow } from './explorationService';
@@ -47,9 +45,9 @@ export function startFishing(previewKey = ''): Promise<void> {
   if (pending) return pending;
   const abort = new AbortController();
   cancellation = abort;
-  if (!previewKey) useFishingStore.setState({ status: 'starting' });
+  if(!previewKey)return Promise.reject(Error('缺少预览令牌'));
   previewOwner = previewKey;
-  pending = run(abort.signal, Boolean(previewKey)).finally(() => {
+  pending = run(abort.signal).finally(() => {
     previewOwner = '';
     pending = null;
     cancellation = null;
@@ -58,7 +56,7 @@ export function startFishing(previewKey = ''): Promise<void> {
   return pending;
 }
 
-async function run(signal: AbortSignal, preview: boolean) {
+async function run(signal: AbortSignal) {
   let release: (() => void) | undefined;
   let created = false;
   let submitted = false;
@@ -106,25 +104,20 @@ async function run(signal: AbortSignal, preview: boolean) {
     const loaded = await Promise.all(resources.map((value) => waitForResResult(value, 60000)));
     if (!resources.length || loaded.some((result) => result !== 'succeeded')) throw new Error('钓鱼资源加载失败。');
     check();
-    const task: SelectedTask = { id: INSTANCE_ID, taskName: 'current_fishing', enabled: true, expanded: false, optionValues: {} };
-    const definition = { ...pi, task: [...pi.task, { name: 'current_fishing', label: '当前位置钓鱼', entry: 'MaaPetit_Fishing' }] };
     const envs = buildPiEnvVars({ projectInterface: pi, controllerName: controller.name, resourceName: resource.name,
       language: state.language, maaVersion: state.maaVersion,
       translations: state.interfaceTranslations[getInterfaceLangKey(state.language)] });
-    const entry = preview ? 'MaaPetit_PondPreview' : 'MaaPetit_Fishing';
-    const label = preview ? '实时检测预览' : '当前位置钓鱼';
+    const entry = 'MaaPetit_PondPreview', label = '实时检测预览';
     state.registerEntryTaskName(entry, label);
     submitted = true;
-    const ids = await maaService.startTasks(INSTANCE_ID, [{ entry, task_name: preview ? 'pond_preview' : 'current_fishing', selected_task_id: INSTANCE_ID,
-      pipeline_override: preview ? '[]' : generateTaskPipelineOverride(task, definition, controller.name, resource.name, state.globalOptionValues) }],
-    normalizeAgentConfigs(pi.agent), state.basePath, state.tcpCompatMode, envs, { name: controller.name, type: controller.type });
+    const ids = await maaService.startTasks(INSTANCE_ID, [{ entry, task_name: 'pond_preview', selected_task_id: INSTANCE_ID,
+      pipeline_override: '[]' }],
+    normalizeAgentConfigs(pi.agent), state.basePath, state.tcpCompatMode, envs);
     ids.forEach((value) => state.registerTaskIdName(value, label));
     if (ids.length !== 1) throw new Error('钓鱼任务提交失败。');
-    if (!preview) useFishingStore.setState({ status: 'fishing' });
     const outcome = await waitForTaskResult(ids[0], { signal });
     check();
-    if (outcome !== 'succeeded') throw new Error(preview ? '预览未完成，请检查游戏截图和连接。' : '钓鱼未完成，请查看日志。');
-    if (!preview) toast.success('钓鱼完成');
+    if (outcome !== 'succeeded') throw new Error('预览未完成，请检查游戏截图和连接。');
   } catch (error) {
     if (!signal.aborted) toast.error(String(error instanceof Error ? error.message : error));
   } finally {
@@ -135,6 +128,5 @@ async function run(signal: AbortSignal, preview: boolean) {
       toast.error(String(error instanceof Error ? error.message : error));
     }
     release?.();
-    if (submitted && !preview) await focusWindow().catch(() => {});
   }
 }

@@ -1,22 +1,10 @@
 {
   "preset": [
     {
-      "name": "Fishing",
-      "label": "$preset.Fishing.label",
-      "description": "$preset.Fishing.description",
-      "icon": "Fish",
-      "task": [
-        {
-          "name": "fishing_spot",
-          "enabled": true
-        }
-      ]
-    },
-    {
       "name": "CoastalFishing",
       "label": "$preset.CoastalFishing.label",
       "description": "$preset.CoastalFishing.description",
-      "icon": "Fish",
+      "icon": "Compass",
       "task": [
         {
           "name": "fishing_coastal",
@@ -25,22 +13,10 @@
       ]
     },
     {
-      "name": "InlandLakeFishing",
-      "label": "$preset.InlandLakeFishing.label",
-      "description": "$preset.InlandLakeFishing.description",
-      "icon": "Fish",
-      "task": [
-        {
-          "name": "fishing_inland_lake",
-          "enabled": true
-        }
-      ]
-    },
-    {
       "name": "BazaarBridgeFishing",
       "label": "$preset.BazaarBridgeFishing.label",
       "description": "$preset.BazaarBridgeFishing.description",
-      "icon": "Fish",
+      "icon": "Compass",
       "task": [
         {
           "name": "fishing_bazaar_bridge",
@@ -49,10 +25,22 @@
       ]
     },
     {
+      "name": "InlandLakeFishing",
+      "label": "$preset.InlandLakeFishing.label",
+      "description": "$preset.InlandLakeFishing.description",
+      "icon": "Compass",
+      "task": [
+        {
+          "name": "fishing_inland_lake",
+          "enabled": true
+        }
+      ]
+    },
+    {
       "name": "SummitFishing",
-      "label": "$preset.SummitFishing.label",
-      "description": "$preset.SummitFishing.description",
-      "icon": "Fish",
+      "label": "$personal.straight",
+      "description": "$personal.preset",
+      "icon": "Compass",
       "task": [
         {
           "name": "fishing_summit",
@@ -62,9 +50,9 @@
     },
     {
       "name": "RingFishing",
-      "label": "$preset.RingFishing.label",
-      "description": "$preset.RingFishing.description",
-      "icon": "Fish",
+      "label": "$personal.ring",
+      "description": "$personal.preset",
+      "icon": "Compass",
       "task": [
         {
           "name": "fishing_ring",

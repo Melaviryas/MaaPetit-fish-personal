@@ -3,22 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { buildTaskFailureHint, resolveTaskFailureReason } from '@/utils/taskFailureHints';
 
 describe('buildTaskFailureHint', () => {
-  it('可信白名单入口返回固定提示文案', () => {
-    expect(buildTaskFailureHint({ entryName: 'daily_routine', taskLabel: '一条龙' })).toBe(
-      'taskRuntime.failureHints.daily_routine',
-    );
+  it('只给保留的游戏启动前置返回固定提示', () => {
     expect(
       buildTaskFailureHint({ entryName: '__MXU_PRETASK__start_game', taskLabel: '启动游戏' }),
     ).toBe('taskRuntime.failureHints.start_game');
-    expect(buildTaskFailureHint({ entryName: 'crop_market_check', taskLabel: '作物' })).toBe(
-      'taskRuntime.failureHints.crop_market_check',
-    );
-    expect(
-      buildTaskFailureHint({ entryName: 'galactic_bazaar_daily', taskLabel: '星际商队' }),
-    ).toBe('taskRuntime.failureHints.galactic_bazaar_daily');
-    expect(buildTaskFailureHint({ entryName: 'fishing_spot', taskLabel: '钓鱼' })).toBe(
-      'taskRuntime.failureHints.fishing_spot',
-    );
+    for (const entryName of ['daily_routine', 'crop_market_check', 'galactic_bazaar_daily']) {
+      expect(buildTaskFailureHint({ entryName, taskLabel: '已退役任务' })).toBeNull();
+    }
   });
 
   it('未识别或缺失入口返回 null', () => {
@@ -28,18 +19,18 @@ describe('buildTaskFailureHint', () => {
 
   it('提示只取决于入口，与动态任务名无关', () => {
     const withSecret = buildTaskFailureHint({
-      entryName: 'daily_routine',
+      entryName: '__MXU_PRETASK__start_game',
       taskLabel: 'ERROR raw stack token=secret',
     });
-    const plain = buildTaskFailureHint({ entryName: 'daily_routine', taskLabel: '一条龙' });
+    const plain = buildTaskFailureHint({ entryName: '__MXU_PRETASK__start_game', taskLabel: '启动游戏' });
     expect(withSecret).toBe(plain);
   });
 });
 
 describe('resolveTaskFailureReason', () => {
   it('命中白名单时返回固定提示', () => {
-    expect(resolveTaskFailureReason({ entryName: 'fishing_spot', taskLabel: '钓鱼' })).toBe(
-      'taskRuntime.failureHints.fishing_spot',
+    expect(resolveTaskFailureReason({ entryName: '__MXU_PRETASK__start_game', taskLabel: '启动游戏' })).toBe(
+      'taskRuntime.failureHints.start_game',
     );
   });
 

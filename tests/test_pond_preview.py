@@ -81,7 +81,7 @@ def test_preview_lease_and_read_only_capture(tmp_path,monkeypatch):
             return SimpleNamespace(wait=lambda:None,succeeded=True)
     runtime=SimpleNamespace(controller=CaptureOnly(),display_profile=None,stopped=False,
                             sleep=lambda _:setattr(runtime,"stopped",True))
-    monkeypatch.setattr(pond_preview,"get_inland_segmenter",lambda:None)
+    monkeypatch.setattr(pond_preview,"get_inland_segmenter",lambda *args:None)
     monkeypatch.setattr(pond_preview,"detect_inland_fish_shadows",lambda *a,**kw:[fish(900)])
     assert pond_preview.inspect_loop(runtime)
     view=json.loads((tmp_path/"view.json").read_text())
@@ -105,7 +105,7 @@ def test_frozen_preview_recalculates_with_one_screencap(monkeypatch):
     runtime=SimpleNamespace(controller=controller,display_profile=None,stopped=False,sleep=lambda _:None)
     monkeypatch.setattr(pond_preview,"request",request)
     monkeypatch.setattr(pond_preview,"publish",lambda key,view:results.append(view))
-    monkeypatch.setattr(pond_preview,"get_inland_segmenter",lambda:None)
+    monkeypatch.setattr(pond_preview,"get_inland_segmenter",lambda *args:None)
     monkeypatch.setattr(pond_preview,"detect_inland_fish_shadows",lambda *a,**kw:[fish(1220)])
     assert pond_preview.inspect_loop(runtime)
     assert len(frames)==1
@@ -118,7 +118,7 @@ def test_frozen_preview_recalculates_with_one_screencap(monkeypatch):
 def test_failure_and_window_frame(monkeypatch):
     from maapetit.agent.fish_window import unpack
     import cv2
-    monkeypatch.setattr(pond_preview,"get_inland_segmenter",lambda:None)
+    monkeypatch.setattr(pond_preview,"get_inland_segmenter",lambda *args:None)
     monkeypatch.setattr(pond_preview,"detect_inland_fish_shadows",lambda *a,**kw:[fish(900)])
     raw=np.zeros((720,1280,3),np.uint8)
     marked=pond_preview.annotate_failure(raw,{"summit":True})

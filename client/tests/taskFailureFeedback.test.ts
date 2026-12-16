@@ -1,0 +1,151 @@
+import { describe, expect, it } from 'vitest';
+import type { LogEntry } from '@/stores/types';
+import { mergeRuntimeLogs } from '@/utils/runtimeLogPersistence';
+import { selectTaskFailure, taskCallbackOwner, trackFeedbackNode, type FeedbackRun } from '@/utils/taskFailureFeedback';
+
+function row(id: string, taskEvent?: LogEntry['taskEvent']): LogEntry {
+  return {
+    id, timestamp: new Date(2026, 11, 14, 10, 0, Number(id)),
+    type: taskEvent?.kind === 'failed' ? 'error' : 'warning',
+    message: taskEvent ? 'private alias' : 'warning ' + id,
+    taskEvent,
+  };
+}
+
+const detail = { selectedTaskId: 'a', taskName: 'fishing' };
+const first = row('3', { kind: 'failed', taskId: 81, name: 'fishing', error: 'timeout uid=123456' });
+const second = row('7', { kind: 'failed', taskId: 82, name: 'fishing' });
+const rows = [
+  row('1', { kind: 'started', taskId: 81 }), row('2'), first,
+  row('4'), row('5', { kind: 'started', taskId: 82 }), row('6'), second, row('8'),
+];
+const state = {
+  instanceLogs: { one: rows, two: [row('9')] },
+  maaTaskIdMapping: { one: { 82: 'a' } },
+};
+
+describe('report a specific failure', () => {
+  it('includes the nested message pipeline and keeps the original failure context after a retry', () => {
+    const run: FeedbackRun = { taskId: 81, children: new Set() };
+    const child = { task_id: 101, name: 'MaaPetit_Daily_Message' };
+    const mapping = { 81: 'a', 82: 'b' };
+    trackFeedbackNode(run, 'Node.PipelineNode.Starting', child, mapping);
+    const taskId = trackFeedbackNode(run, 'Node.Action.Starting', child, mapping);
+    expect(taskId).toBe(81);
+    trackFeedbackNode(run, 'Node.PipelineNode.Succeeded', child, mapping);
+    expect(trackFeedbackNode(run, 'Node.Action.Starting', child, mapping)).toBeUndefined();
+    trackFeedbackNode(run, 'Node.PipelineNode.Failed', {
+      task_id: 81, name: 'Start', node_details: { name: 'MaaPetit_InlandLakeFishing' },
+    }, mapping);
+    const focus: LogEntry = { ...row('2'), type: 'focus', feedbackOrigin: { afterId: '1', taskId } };
+    const failed = { ...first, taskEvent: { ...first.taskEvent!, phase: run.phase, display: '1920×1080' } };
+    const history = { ...state, instanceLogs: { one: [rows[0], focus, failed, ...rows.slice(4)] } };
+    const failure = selectTaskFailure(history, 'one', { log: failed });
+    expect(failure.logs).toEqual([focus, failed]);
+    expect(failure.phase).toEqual({ node: 'MaaPetit_InlandLakeFishing', stage: 'action' });
+    expect(failure.display).toBe('1920×1080');
+    const truncated = selectTaskFailure({ ...state, instanceLogs: { one: [failed] } }, 'one', { log: failed });
+    expect(truncated).toMatchObject({ phase: failure.phase, display: failure.display, logs: [failed] });
+    const retry = selectTaskFailure(history, 'one', detail);
+    expect(retry.phase).toBeUndefined();
+    expect(retry.display).toBeUndefined();
+  });
+
+  it('rejects other mapped tasks, orphan messages and recovered failure stages', () => {
+    const run: FeedbackRun = { taskId: 81, children: new Set() };
+    const mapping = { 82: 'other' };
+    expect(trackFeedbackNode(run, 'Node.PipelineNode.Starting', { task_id: 82 }, mapping)).toBeUndefined();
+    expect(trackFeedbackNode(run, 'Node.Action.Starting', { task_id: 101 }, mapping)).toBeUndefined();
+    const node = { task_id: 81, name: 'FindFish' };
+    trackFeedbackNode(run, 'Node.PipelineNode.Failed', node, mapping);
+    expect(run.phase).toEqual({ node: 'FindFish', stage: 'recognition' });
+    trackFeedbackNode(run, 'Node.PipelineNode.Starting', node, mapping);
+    expect(run.phase).toBeUndefined();
+  });
+
+  it('does not assign missing or ambiguous callbacks to the active tab', () => {
+    const mapping = { one: { 82: 'a', 83: 'b' }, two: { 82: 'c' } };
+    expect(taskCallbackOwner(mapping, undefined)).toBeUndefined();
+    expect(taskCallbackOwner(mapping, 81)).toBeUndefined();
+    expect(taskCallbackOwner(mapping, 82)).toBeUndefined();
+    expect(taskCallbackOwner(mapping, 83)).toBe('one');
+    expect(selectTaskFailure({ ...state, maaTaskIdMapping: mapping }, 'one', detail).logs).toEqual([]);
+  });
+
+  it('keeps early callbacks on the reporting tab even if another tab has the same id', () => {
+    expect(taskCallbackOwner({}, 82, 'one')).toBe('one');
+    expect(taskCallbackOwner({ two: { 82: 'c' } }, 82, 'one')).toBe('one');
+    expect(taskCallbackOwner({}, undefined, 'one')).toBeUndefined();
+    const mapping = { one: { 82: 'a' }, two: { 82: 'c' } };
+    const scoped = row('7', { ...second.taskEvent!, sourceInstanceId: 'one' });
+    const entries = [rows[4], rows[5], scoped, rows[7]];
+    const refreshed = { maaTaskIdMapping: mapping, instanceLogs: { one: entries } };
+    expect(selectTaskFailure(refreshed, 'one', detail).logs).toEqual(entries.slice(1));
+  });
+
+  it('separates repeated runs and resolves the latest run from the selected task', () => {
+    const failure = selectTaskFailure(state, 'one', detail);
+    expect(failure).toEqual(selectTaskFailure(state, 'one', { log: second }));
+    expect(failure.logs.map((entry) => entry.id)).toEqual(['6', '7', '8']);
+    expect(failure.startedAt).toEqual(rows[4].timestamp);
+    expect(failure.failedAt).toEqual(second.timestamp);
+    expect(selectTaskFailure(state, 'one', { log: first }).logs.map((e) => e.id)).toEqual(['2', '3', '4']);
+    expect(selectTaskFailure(state, 'two', { log: first }).logs).toEqual([]);
+  });
+
+  it('excludes rich messages received before this run, without provenance or from another task', () => {
+    const entries: LogEntry[] = [
+      row('0'), rows[0],
+      { ...row('2'), type: 'agent', feedbackOrigin: { afterId: '0' } },
+      first,
+      { ...row('4'), type: 'focus', feedbackOrigin: { afterId: '1', taskId: 82 } },
+      { ...row('5'), type: 'agent' },
+      { ...row('6'), type: 'focus', feedbackOrigin: { afterId: '3', taskId: 81 } },
+      { ...row('7'), type: 'agent', feedbackOrigin: { afterId: '1' }, message: 'image data:image/png;base64,c2VjcmV0 end' },
+    ];
+    const merged = mergeRuntimeLogs(500, { one: entries }, {
+      one: entries.map(({ taskEvent: _, feedbackOrigin: __, ...entry }) => entry),
+    });
+    const failure = selectTaskFailure({ ...state, instanceLogs: merged }, 'one', { log: first });
+    expect(failure.logs.map((item) => item.id)).toEqual(['3', '6', '7']);
+  });
+
+  it('stops at unknown callbacks and never borrows future entries from a live tab', () => {
+    const entries = [rows[0], first, row('4'), row('5', { kind: 'unassigned' }), row('6')];
+    const failure = selectTaskFailure({ ...state, instanceLogs: { one: entries } }, 'one', { log: first });
+    expect(failure.logs).toEqual([first, entries[2]]);
+    const live = [rows[0], first];
+    const pinned = selectTaskFailure({ ...state, instanceLogs: { one: live } }, 'one', { log: first });
+    live.push(row('4'));
+    expect(pinned.logs).toEqual([first]);
+  });
+
+  it('never substitutes recent errors when the mapping or failure record is missing', () => {
+    expect(selectTaskFailure(state, 'two', detail).logs).toEqual([]);
+    expect(selectTaskFailure({ ...state, maaTaskIdMapping: { one: { 81: 'a', 82: 'a' } } }, 'one', detail).logs).toEqual([]);
+    expect(selectTaskFailure({ ...state, instanceLogs: {} }, 'one', detail).logs).toEqual([]);
+    const restart = row('9', { kind: 'started', taskId: 82 });
+    expect(selectTaskFailure({ ...state, instanceLogs: { one: [...rows, restart] } }, 'one', detail).logs).toEqual([]);
+  });
+
+  it('keeps just the clicked error for truncated, interleaved or unnumbered executions', () => {
+    for (const entries of [
+      [row('2'), first],
+      [rows[0], rows[4], row('2'), first],
+      [rows[0], row('2', { kind: 'unassigned' }), first],
+      [rows[0], row('2'), row('3', { kind: 'failed' })],
+    ]) {
+      const log = entries[entries.length - 1];
+      const result = selectTaskFailure({ ...state, instanceLogs: { one: entries } }, 'one', { log });
+      expect(result.logs).toEqual([log]);
+      expect(result.startedAt).toBeUndefined();
+    }
+  });
+
+  it('preserves live event markers when loading a second copy of the same log', () => {
+    const merged = mergeRuntimeLogs(500, state.instanceLogs, {
+      one: rows.map(({ taskEvent: _, ...entry }) => entry),
+    });
+    expect(selectTaskFailure({ ...state, instanceLogs: merged }, 'one', detail).logs).toEqual([rows[5], second, rows[7]]);
+  });
+});

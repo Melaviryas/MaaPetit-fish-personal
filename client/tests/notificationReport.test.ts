@@ -61,14 +61,14 @@ describe('plain notification report', () => {
     await i18n.changeLanguage('zh-CN');
     const sample = buildNotificationPreview();
     const preview = renderPlain(sample);
-    expect(preview.title).toBe('01-01：日常领奖，1个任务未完成。');
+    expect(preview.title).toBe('01-01：晨间钓鱼，1个任务未完成。');
     expect(preview.content).toContain('任务时间：09:00:12 至 09:10:24（约 10 分钟）');
     expect(preview.content.endsWith('\nMaaPetit敬上')).toBe(true);
-    expect(preview.content).toContain('配置：日常领奖');
+    expect(preview.content).toContain('配置：晨间钓鱼');
     const compact = renderPlain(sample, { detailLevel: 'compact' });
     expect(compact.title).toBe(preview.title);
     expect(compact.content).not.toMatch(/配置：|来源：|已确认成功|建议|请|无法确认|抛竿|金边|新鱼|逃脱|超时|稀有/);
-    expect(compact.content).toContain('已完成：领取奖励');
+    expect(compact.content).toContain('已完成：海岸巡逻');
     expect(compact.content).toContain('渔获：8\n用时：10 分钟\n品质：金 0 · 紫 0');
     expect(compact.content).not.toContain('按重叠场次估算');
     expect(renderPlain(sample, { detailLevel: 'compact', includeFishingStats: false }).content).not.toContain('渔获：');
@@ -78,7 +78,7 @@ describe('plain notification report', () => {
     await i18n.changeLanguage('zh-CN');
     const report = buildNotificationReport({
       kind: 'schedule_start_failed',
-      instanceName: '日常领奖',
+      instanceName: '晨间钓鱼',
       source: { kind: 'schedule', policyName: '早间计划', slotLabel: '09:00' },
     });
     expect(renderPlain(report, { detailLevel: 'compact' }).content)
@@ -194,15 +194,15 @@ it('distinguishes missing and partial metrics in compact QQ reports', async () =
 it('dates both formats by local task end across New Year', async () => {
   await i18n.changeLanguage('zh-CN');
   const report = buildNotificationReport({
-    kind: 'run_result', completeness: 'unknown', instanceName: '定点自动钓鱼',
+    kind: 'run_result', completeness: 'unknown', instanceName: '鱼塘自动钓鱼',
     time: {
       startedAt: new Date(2026, 11, 31, 23, 59).getTime(),
       endedAt: new Date(2027, 0, 1, 0, 1).getTime(), approximate: true,
     },
     tasks: [{ taskId: 1, label: '钓鱼', seenSucceeded: false, seenFailed: true }],
   });
-  expect(renderPlain(report).title).toBe('01-01：定点自动钓鱼，1个任务未完成。');
-  expect(renderQqMarkdown(report).split('\n')[0]).toBe('**01-01：定点自动钓鱼，1个任务未完成。**');
+  expect(renderPlain(report).title).toBe('01-01：鱼塘自动钓鱼，1个任务未完成。');
+  expect(renderQqMarkdown(report).split('\n')[0]).toBe('**01-01：鱼塘自动钓鱼，1个任务未完成。**');
 });
 
 it('separates the fishing summary and sign-off by one blank line', async () => {
@@ -260,6 +260,28 @@ it('dates progress and stopped titles and keeps completeness warnings out of pro
     const md = renderQqMarkdown(progress, { detailLevel });
     expect(plain.title).toBe('12-12：主账号 · 海岸巡逻钓鱼中');
     expect(md.split('\n')[0]).toBe('**12-12：主账号 · 海岸巡逻钓鱼中**');
+    expect(plain.content).not.toContain('无法确认本轮所有任务');
+    expect(md).not.toContain('无法确认本轮所有任务');
+    const unavailable = '暂未获取到本次钓鱼统计。';
+    expect(plain.content).toContain(unavailable);
+    expect(md).toContain(unavailable);
+    expect(renderPlain(progress, { detailLevel, includeFishingStats: false }).content).not.toContain(unavailable);
+  }
+
+  const pondProgress = buildNotificationReport({
+    kind: 'run_result',
+    status: 'progress',
+    progressMode: 'inland_lake',
+    completeness: 'unknown',
+    instanceName: '主账号',
+    time,
+    tasks: [],
+  });
+  for (const detailLevel of ['detailed', 'compact'] as const) {
+    const plain = renderPlain(pondProgress, { detailLevel });
+    const md = renderQqMarkdown(pondProgress, { detailLevel });
+    expect(plain.title).toBe('12-12：主账号 · 鱼塘自动钓鱼中');
+    expect(md.split('\n')[0]).toBe('**12-12：主账号 · 鱼塘自动钓鱼中**');
     expect(plain.content).not.toContain('无法确认本轮所有任务');
     expect(md).not.toContain('无法确认本轮所有任务');
   }

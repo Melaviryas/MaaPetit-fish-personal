@@ -9,15 +9,13 @@ import type {
   MxuConfig,
   WindowSize,
   WindowPosition,
-  UpdateChannel,
-  MirrorChyanSettings,
-  ProxySettings,
   RecentlyClosedInstance,
   HotkeySettings,
   ExternalNotificationConfig,
   ExternalNotificationDeliverySettings,
   ExternalNotificationSettings,
   FishingOverlaySettings,
+  WindowPinSettings,
   DebugOverlaySettings,
 } from '@/types/config';
 import type {
@@ -28,7 +26,7 @@ import type {
   GamescopeInstance,
 } from '@/types/maa';
 import type { AccentColor, CustomAccent } from '@/themes';
-import type { CredentialStatus } from '@/services/credentialService';
+import type { LockedSecretEntry, SecretLockStatus } from '@/utils/lockedSecrets';
 
 /** 单个任务的运行状态 */
 export type TaskRunStatus = 'idle' | 'pending' | 'running' | 'succeeded' | 'failed';
@@ -38,6 +36,18 @@ export type LogType = 'info' | 'success' | 'warning' | 'error' | 'agent' | 'focu
 
 /** 日志条目 */
 export interface LogEntry {
+  /** 异步消息到达时同页签的最后一条日志，仅供本次会话核对反馈范围。 */
+  feedbackOrigin?: { afterId: string; taskId?: number };
+  /** 仅本次会话保留，避免重新启动后把复用的框架编号关联到旧日志。 */
+  taskEvent?: {
+    kind: 'started' | 'succeeded' | 'failed' | 'unassigned';
+    display?: string;
+    phase?: import('@/utils/taskFailureFeedback').FailureFeedback['phase'];
+    sourceInstanceId?: string;
+    taskId?: number;
+    name?: string;
+    error?: string;
+  };
   id: string;
   timestamp: Date;
   type: LogType;
@@ -47,24 +57,17 @@ export interface LogEntry {
 }
 
 export type Theme = 'light' | 'dark' | 'system';
-export type Language = 'system' | 'zh-CN' | 'zh-TW' | 'en-US' | 'ja-JP' | 'ko-KR';
-export type PageView =
-  | 'main'
-  | 'settings'
-  | 'statistics'
-  | 'blessing'
-  | 'exploration'
-  | 'resonance'
-  | 'wardrobe'
-  | 'routes'
-  | 'aggregator'
-  | 'crop'
-  | 'flower'
-  | 'cooking'
-  | 'neighbor'
-  | 'creature'
-  | 'starsea'
-  | 'assist' | 'fishTest' | 'fishLog' | 'fishDebug';
+export type Language = 'system' | 'zh-CN' | 'zh-TW' | 'en-US' | 'ja-JP' | 'ko-KR' | 'vi-VN';
+/** 当前可用根页面。运行期用于校验「页面记忆」中保存的页面是否仍然存在。 */
+export const PAGE_VIEWS = [
+  'testLogs',
+  'main',
+  'settings',
+  'statistics',
+  'assist',
+] as const;
+
+export type PageView = (typeof PAGE_VIEWS)[number];
 
 // 定时执行状态信息
 export interface ScheduleExecutionInfo {
@@ -75,71 +78,6 @@ export interface ScheduleExecutionInfo {
 export interface ImportConfigOptions {
   /** 外部配置同步（如收到其他客户端触发的 config-changed）时保留本端当前选中的 Tab 与瞬态面板状态 */
   preserveLocalState?: boolean;
-}
-
-// 更新信息类型
-export interface FullUpdatePackage {
-  url: string;
-  filename: string;
-  size: number;
-}
-
-export interface GitHubFetchError {
-  code:
-    | 'rate_limited'
-    | 'unauthorized'
-    | 'forbidden'
-    | 'not_found'
-    | 'http'
-    | 'network'
-    | 'invalid_response'
-    | 'no_releases'
-    | 'all_sources_failed';
-  reset_at?: number;
-  status?: number;
-  message?: string;
-}
-
-export interface UpdateInfo {
-  hasUpdate: boolean;
-  versionName: string;
-  releaseNote: string;
-  downloadUrl?: string;
-  updateType?: 'incremental' | 'full';
-  channel?: string;
-  fileSize?: number;
-  sha256?: string;
-  filename?: string;
-  downloadSource?: 'mirrorchyan' | 'github';
-  fullPackage?: FullUpdatePackage;
-  // MirrorChyan API 错误信息
-  errorCode?: number;
-  errorMessage?: string;
-  // GitHub 免费线路失败的结构化原因（用于区分限流、Token 无效等）
-  githubError?: GitHubFetchError;
-}
-
-// 下载进度类型
-export interface DownloadProgress {
-  sourceName?: string;
-  downloadedSize: number;
-  totalSize: number;
-  speed: number;
-  progress: number; // 0-100
-}
-
-// 下载状态类型
-export type DownloadStatus = 'idle' | 'downloading' | 'completed' | 'failed';
-
-// 安装状态类型
-export type InstallStatus = 'idle' | 'installing' | 'completed' | 'failed';
-
-// 更新完成信息（重启后显示）
-export interface JustUpdatedInfo {
-  previousVersion: string;
-  newVersion: string;
-  releaseNote: string;
-  channel?: string;
 }
 
 // 全局快捷键注册失败信息
@@ -182,6 +120,14 @@ export interface AppState {
   configPersistenceReady: boolean;
   setConfigPersistenceReady: (ready: boolean) => void;
 
+  // 多账户/便携目录降级模式：当前账户无法解密的 enc:v2: 敏感项元数据
+  lockedSecrets: LockedSecretEntry[];
+  secretStoreError: string | null;
+  setLockedSecretStatus: (status: SecretLockStatus) => void;
+  /** 保存成功后按上传快照的下标重映射旧版无 id 通知渠道的合成键 */
+  applyLegacyChannelIdRemap: (remap: ReadonlyMap<string, string>) => void;
+  resetLockedConfigSecrets: () => Promise<boolean>;
+
   // 主题和语言
   theme: Theme;
   accentColor: AccentColor;
@@ -190,6 +136,9 @@ export interface AppState {
   backgroundOpacity: number;
   /** 删除等危险操作是否需要二次确认 */
   confirmBeforeDelete: boolean;
+  /** 界面轻动效；系统的减少动态效果设置始终优先 */
+  interfaceMotionEnabled: boolean;
+  setInterfaceMotionEnabled: (enabled: boolean) => void;
   /** 每个实例最多保留的日志条数（超出自动丢弃最旧的） */
   maxLogsPerInstance: number;
   autoClearLogsOnLaunch: boolean;
@@ -197,14 +146,6 @@ export interface AppState {
   logRetentionConfigured: boolean;
   lastLogCleanupAt: number;
   lastCacheCleanupAt: number;
-  /** 是否开启错误与运行诊断上报（帮助改进软件），默认 true；调试 / 开发版本强制关闭 */
-  helpImproveSoftware: boolean;
-  /** 是否开启路线与坐标调优数据上报（帮助改进软件），默认 true；调试 / 开发版本强制关闭 */
-  helpImproveRouteTelemetry: boolean;
-  /** 是否开启海岸与天气视觉采样上报（帮助改进软件），默认 true；调试 / 开发版本强制关闭 */
-  helpImproveCoastalSamples: boolean;
-  /** 是否开启祝福闪光匿名统计上报（帮助改进软件），默认 true */
-  helpImproveBlessingStats: boolean;
   customAccents: CustomAccent[];
   setTheme: (theme: Theme) => void;
   setAccentColor: (accent: AccentColor) => void;
@@ -217,10 +158,6 @@ export interface AppState {
   setLogRetentionDays: (days: number) => void;
   setLastLogCleanupAt: (timestamp: number) => void;
   setLastCacheCleanupAt: (timestamp: number) => void;
-  setHelpImproveSoftware: (enabled: boolean) => void;
-  setHelpImproveRouteTelemetry: (enabled: boolean) => void;
-  setHelpImproveCoastalSamples: (enabled: boolean) => void;
-  setHelpImproveBlessingStats: (enabled: boolean) => void;
   addCustomAccent: (accent: CustomAccent) => void;
   updateCustomAccent: (id: string, accent: CustomAccent) => void;
   removeCustomAccent: (id: string) => void;
@@ -347,7 +284,7 @@ export interface AppState {
   resolveI18nText: (text: string | undefined, lang: string) => string;
 
   // 配置导入
-  importConfig: (config: MxuConfig, options?: ImportConfigOptions) => void;
+  importConfig: (config: MxuConfig, options?: ImportConfigOptions) => string[];
 
   // MaaFramework 状态
   maaInitialized: boolean;
@@ -413,6 +350,7 @@ export interface AppState {
           resourceLoaded: boolean;
           taskerInited: boolean;
           isRunning: boolean;
+          activeRun?: import('@/services/maaService').ActiveRun;
           taskRunState: {
             statuses: Record<string, string>;
             mappings: Record<string, string>;
@@ -427,7 +365,7 @@ export interface AppState {
       cachedWlrootsSockets: string[];
       cachedGamescopeInstances: GamescopeInstance[];
     },
-    options?: { skipRunningState?: boolean },
+    options?: { skipRunningState?: boolean; skipRunningFor?: ReadonlySet<string> },
   ) => void;
 
   // 右侧面板折叠状态
@@ -456,29 +394,13 @@ export interface AppState {
   windowPosition: WindowPosition | undefined;
   setWindowPosition: (position: WindowPosition | undefined) => void;
 
-  // MirrorChyan 更新设置
-  // 完整 CDK / PAT 只存在于操作系统凭据库，前端仅保留非敏感元数据。
-  mirrorChyanSettings: MirrorChyanSettings;
-  /** 最近一次凭据状态查询结果（含存储可用性、末四位等） */
-  credentialStatus: CredentialStatus | null;
-  refreshCredentialStatus: () => Promise<void>;
-  saveMirrorChyanCdk: (cdk: string) => Promise<void>;
-  clearMirrorChyanCdk: () => Promise<void>;
-  saveMirrorChyanGithubPat: (githubPat: string) => Promise<void>;
-  clearMirrorChyanGithubPat: () => Promise<void>;
-  setMirrorChyanChannel: (channel: UpdateChannel) => void;
-  setMirrorChyanAutoUpdate: (enabled: boolean) => void;
-  setMirrorChyanAutoCheckInterval: (minutes: number) => void;
-  setMirrorChyanCustomMirrors: (mirrors: string[]) => void;
-  setMirrorChyanCustomMirrorsOnly: (only: boolean) => void;
-
-  // 代理设置
-  proxySettings: ProxySettings | undefined;
-  setProxySettings: (settings: ProxySettings | undefined) => void;
-
   // 快捷键设置
   hotkeys: HotkeySettings;
   setHotkeys: (hotkeys: HotkeySettings) => void;
+
+  // 独立透明悬浮小地图配置
+  minimapSettings: import('../windows/minimapTypes').MinimapSettings;
+  updateMinimapSettings: (patch: Partial<import('../windows/minimapTypes').MinimapSettings>) => void;
 
   // 全局快捷键注册失败信息（不落盘，仅本次运行）
   globalHotkeyError: GlobalHotkeyError | null;
@@ -533,6 +455,10 @@ export interface AppState {
   releaseWindowWhenIdle: boolean;
   setReleaseWindowWhenIdle: (enabled: boolean) => void;
 
+  // 多账号统计隔离（默认开启；关闭后钓鱼与收获统计统一记录到默认记录，不再识别 UID）
+  multiAccountStats: boolean;
+  setMultiAccountStats: (enabled: boolean) => void;
+
   // Windows HDR 画面兼容设置（自动 / 强制 FP16 / 关闭 + 50-150% 亮度补偿）
   hdrCaptureMode: 'auto' | 'force' | 'off';
   hdrBrightness: number;
@@ -541,8 +467,16 @@ export interface AppState {
 
   // 钓鱼数据悬浮窗设置（屏幕半透明 HUD）
   fishingOverlay: FishingOverlaySettings;
+  fishingOverlayPreview: boolean;
+  fishingOverlayPreviewResetNonce: number;
   setFishingOverlay: (patch: Partial<FishingOverlaySettings>) => void;
+  setFishingOverlayPreview: (preview: boolean) => void;
+  bumpFishingOverlayPreviewReset: () => void;
   resetFishingOverlayPosition: () => void;
+
+  // 主窗口置顶（Pin）与置顶态透明度
+  windowPin: WindowPinSettings;
+  setWindowPin: (patch: Partial<WindowPinSettings>) => void;
 
   // 是否为开机自启动模式（无人值守，跳过阻塞式弹窗）
   isAutoStartMode: boolean;
@@ -574,7 +508,7 @@ export interface AppState {
   setExternalNotificationDelivery: (patch: Partial<ExternalNotificationDeliverySettings>) => void;
   addExternalNotificationConfig: (config: ExternalNotificationConfig) => void;
   updateExternalNotificationConfig: (id: string, config: ExternalNotificationConfig) => void;
-  removeExternalNotificationConfig: (id: string) => void;
+  removeExternalNotificationConfig: (id: string, index?: number) => void;
   /** 最近一次发送结果（内存态，不落盘） */
   notificationDeliveryHistory: DeliveryHistory;
   beginNotificationDispatch: (ids: string[], source: DeliverySource) => number;
@@ -582,43 +516,6 @@ export interface AppState {
 
   /** 前置动作轮询设备就绪后、连接前的额外延迟秒数（默认 5，仅通过编辑 mxu.json 修改） */
   preActionConnectDelaySec: number;
-
-  // 更新检查状态
-  updateInfo: UpdateInfo | null;
-  updateCheckLoading: boolean;
-  showUpdateDialog: boolean;
-  setUpdateInfo: (info: UpdateInfo | null) => void;
-  setUpdateCheckLoading: (loading: boolean) => void;
-  setShowUpdateDialog: (show: boolean) => void;
-
-  // 下载状态
-  downloadStatus: DownloadStatus;
-  downloadProgress: DownloadProgress | null;
-  downloadSavePath: string | null;
-  downloadError: string | null;
-  /** 下载速度持续低于阈值的起始时间戳，速度回升或下载结束时置为 null */
-  slowDownloadSince: number | null;
-  setDownloadStatus: (status: DownloadStatus) => void;
-  setDownloadProgress: (progress: DownloadProgress | null) => void;
-  setDownloadSavePath: (path: string | null) => void;
-  setDownloadError: (error: string | null) => void;
-  resetDownloadState: () => void;
-
-  // 安装状态
-  showInstallConfirmModal: boolean;
-  installStatus: InstallStatus;
-  installError: string | null;
-  installFallbackDir: string | null;
-  justUpdatedInfo: JustUpdatedInfo | null;
-  /** 自动安装待执行标记（由 tryAutoInstallUpdate 设置，InstallConfirmModal 消费） */
-  autoInstallPending: boolean;
-  setShowInstallConfirmModal: (show: boolean) => void;
-  setInstallStatus: (status: InstallStatus) => void;
-  setInstallError: (error: string | null) => void;
-  setInstallFallbackDir: (dir: string | null) => void;
-  setJustUpdatedInfo: (info: JustUpdatedInfo | null) => void;
-  setAutoInstallPending: (pending: boolean) => void;
-  resetInstallState: () => void;
 
   // 最近关闭的实例
   recentlyClosed: RecentlyClosedInstance[];
@@ -638,7 +535,6 @@ export interface AppState {
 
   // 定时执行状态
   scheduleExecutions: Record<string, ScheduleExecutionInfo>;
-  setScheduleExecution: (instanceId: string, info: ScheduleExecutionInfo | null) => void;
   clearScheduleExecution: (instanceId: string) => void;
 
   // 日志管理

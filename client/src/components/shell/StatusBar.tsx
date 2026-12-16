@@ -1,35 +1,30 @@
-import { useEffect, useMemo, useRef, useState, Suspense, lazy } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
-import { AlertTriangle, ArrowDownToLine, ChevronDown, ChevronUp, Loader2, Moon, Sun } from 'lucide-react';
+import { ChevronDown, ChevronUp, Moon, Sun } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { resolveThemeMode } from '@/themes';
 import { useAppStore } from '@/stores/appStore';
 import { nextDailyResetCountdown } from '@/stores/accountStateStore';
 import { useExplorationStore } from '@/services/explorationService';
-import { applyUpdateAndRestart } from '@/services/silentUpdater';
 import { ASSIST_ITEMS } from '@/components/ResidentAssistModal';
-import {
-  handleUpdateIndicatorAction,
-  updateIndicatorState,
-} from '@/components/TopBarUpdateIndicator';
 import { isWin32Instance } from '@/utils/idleRelease';
 import { isTauri } from '@/utils/paths';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { useShell } from './ShellContext';
-
-const LazyUpdatePanel = lazy(async () => {
-  const module = await import('@/components/UpdatePanel');
-  return { default: module.UpdatePanel };
-});
+import { WindowPinControl } from './WindowPinControl';
+import { IntegrityBadge } from './IntegrityNotice';
 
 export function StatusBar() {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
-  const { connectAnchorRef, connectPopoverOpen, toggleConnectPopover, navigateRootPage } =
-    useShell();
-  const updateLinkRef = useRef<HTMLButtonElement>(null);
-  const [showStatusUpdatePanel, setShowStatusUpdatePanel] = useState(false);
+  const {
+    connectAnchorRef,
+    connectPopoverOpen,
+    toggleConnectPopover,
+    navigateRootPage,
+    sidebarCollapsed,
+  } = useShell();
   const [now, setNow] = useState(() => Date.now());
 
   const {
@@ -41,10 +36,6 @@ export function StatusBar() {
     projectInterface,
     selectedController,
     hotkeys,
-    updateInfo,
-    downloadStatus,
-    installStatus,
-    downloadProgress,
     theme,
     setTheme,
   } = useAppStore(
@@ -57,10 +48,6 @@ export function StatusBar() {
       projectInterface: state.projectInterface,
       selectedController: state.selectedController,
       hotkeys: state.hotkeys,
-      updateInfo: state.updateInfo,
-      downloadStatus: state.downloadStatus,
-      installStatus: state.installStatus,
-      downloadProgress: state.downloadProgress,
       theme: state.theme,
       setTheme: state.setTheme,
     })),
@@ -123,19 +110,6 @@ export function StatusBar() {
   const tauriRuntime = isTauri();
   const isDark = resolveThemeMode(theme) === 'dark';
 
-  // Reuse upstream #166 silent updater state machine
-  const updateState = tauriRuntime
-    ? updateIndicatorState(downloadStatus, installStatus, updateInfo)
-    : 'hidden';
-  const updatePercent = Math.max(0, Math.min(100, Math.round(downloadProgress?.progress ?? 0)));
-  const updateLabel =
-    updateState !== 'hidden'
-      ? t(`silentUpdate.${updateState}`, {
-          version: updateInfo?.versionName ?? '',
-          percent: updatePercent,
-        })
-      : '';
-
   const withDevice = (label: string) => (deviceLabel ? `${label} · ${deviceLabel}` : label);
   const connectionPill = {
     connected: {
@@ -161,18 +135,6 @@ export function StatusBar() {
   }[connectionState];
   const connectionTitle = connectionState === 'idle' ? t('controller.idleStandbyHint') : undefined;
 
-  const handleUpdateClick = () => {
-    if (updateState === 'hidden') return;
-    handleUpdateIndicatorAction(
-      updateState,
-      () => setShowStatusUpdatePanel((prev) => !prev),
-      () => {
-        setShowStatusUpdatePanel(false);
-        void applyUpdateAndRestart();
-      },
-    );
-  };
-
   if (isMobile) {
     return (
       <footer className="min-h-10 shrink-0 bg-bg-chrome border-t border-border-chrome px-3 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-2 text-xs text-text-secondary select-none">
@@ -184,7 +146,7 @@ export function StatusBar() {
           onClick={(e) => toggleConnectPopover(e.currentTarget)}
           aria-expanded={connectPopoverOpen}
           className={clsx(
-            'mp-conn-pill min-w-0 max-w-[calc(100%-48px)] !h-7',
+            'mp-conn-pill min-w-0 !h-7',
             connectionPill.className,
           )}
           title={connectionTitle}
@@ -200,23 +162,33 @@ export function StatusBar() {
           )}
         </button>
 
-        <button
-          type="button"
-          onClick={() => setTheme(isDark ? 'light' : 'dark')}
-          aria-label={isDark ? t('settings.themeLight', '浅色模式') : t('settings.themeDark', '深色模式')}
-          title={isDark ? t('settings.themeLight', '浅色模式') : t('settings.themeDark', '深色模式')}
-          className="w-7 h-7 rounded-[6px] border border-border-strong bg-bg-elevated inline-flex items-center justify-center text-text-secondary hover:bg-bg-hover hover:text-text-primary transition-colors shrink-0"
-        >
-          {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <IntegrityBadge compact />
+          <button
+            type="button"
+            onClick={() => setTheme(isDark ? 'light' : 'dark')}
+            aria-label={isDark ? t('settings.themeLight', '浅色模式') : t('settings.themeDark', '深色模式')}
+            title={isDark ? t('settings.themeLight', '浅色模式') : t('settings.themeDark', '深色模式')}
+            className="w-7 h-7 rounded-[6px] border border-border-strong bg-bg-elevated inline-flex items-center justify-center text-text-secondary hover:bg-bg-hover hover:text-text-primary transition-colors shrink-0"
+          >
+            {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+          </button>
+        </div>
       </footer>
     );
   }
 
   return (
     <footer className="h-8 shrink-0 bg-bg-chrome border-t border-border-chrome flex items-stretch text-xs text-text-secondary select-none">
-      {/* Left 180px block flush-aligned with DesktopSidebar seam (Option B: x=12px pill edge, x=20px dot aligned to nav icons) */}
-      <div className="w-[var(--mp-sidebar-width)] shrink-0 border-r border-border-chrome px-3 flex items-center justify-start min-w-0">
+      {/* Left block flush-aligned with DesktopSidebar seam; follows the rail width when collapsed */}
+      <div
+        className={clsx(
+          'shrink-0 border-r border-border-chrome flex items-center min-w-0',
+          sidebarCollapsed
+            ? 'w-[var(--mp-sidebar-collapsed-width)] justify-center px-0'
+            : 'w-[var(--mp-sidebar-width)] justify-start px-3',
+        )}
+      >
         <button
           id="connection-panel"
           ref={connectAnchorRef}
@@ -224,18 +196,24 @@ export function StatusBar() {
           data-connect-trigger="true"
           onClick={(e) => toggleConnectPopover(e.currentTarget)}
           aria-expanded={connectPopoverOpen}
-          className={clsx('mp-conn-pill min-w-0', connectionPill.className)}
-          title={connectionTitle}
+          aria-label={sidebarCollapsed ? connectionPill.label : undefined}
+          className={clsx(
+            'mp-conn-pill min-w-0',
+            connectionPill.className,
+            sidebarCollapsed && '!w-6 !px-0 !gap-0 justify-center',
+          )}
+          title={sidebarCollapsed ? (connectionTitle ?? connectionPill.label) : connectionTitle}
         >
           <span
             className={clsx('w-[7px] h-[7px] rounded-full shrink-0', connectionPill.dotClassName)}
           />
-          <span className="truncate">{connectionPill.label}</span>
-          {connectPopoverOpen ? (
-            <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-75" aria-hidden="true" />
-          ) : (
-            <ChevronUp className="w-3.5 h-3.5 shrink-0 opacity-75" aria-hidden="true" />
-          )}
+          {!sidebarCollapsed && <span className="truncate">{connectionPill.label}</span>}
+          {!sidebarCollapsed &&
+            (connectPopoverOpen ? (
+              <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-75" aria-hidden="true" />
+            ) : (
+              <ChevronUp className="w-3.5 h-3.5 shrink-0 opacity-75" aria-hidden="true" />
+            ))}
         </button>
       </div>
 
@@ -266,47 +244,14 @@ export function StatusBar() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {tauriRuntime && updateState !== 'hidden' && (
-            <>
-              <button
-                ref={updateLinkRef}
-                type="button"
-                data-testid="statusbar-update"
-                data-update-state={updateState}
-                disabled={updateState === 'applying'}
-                onClick={handleUpdateClick}
-                title={updateLabel}
-                className={clsx(
-                  'inline-flex items-center gap-1.5 h-6 px-3 rounded-full border text-xs font-semibold transition-colors whitespace-nowrap tabular-nums disabled:opacity-60',
-                  showStatusUpdatePanel
-                    ? 'bg-accent border-accent text-on-accent'
-                    : updateState === 'failed'
-                      ? 'border-error/35 bg-error/10 text-error'
-                      : updateState === 'attention'
-                        ? 'border-warning/35 bg-warning/10 text-warning'
-                        : updateState === 'ready'
-                          ? 'border-[var(--mp-selected-border)] bg-[var(--mp-accent-soft)] text-accent hover:brightness-95'
-                          : 'border-border-strong bg-bg-elevated text-text-secondary font-medium',
-                )}
-              >
-                {updateState === 'attention' || updateState === 'failed' ? (
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                ) : updateState === 'downloading' || updateState === 'applying' ? (
-                  <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" aria-hidden="true" />
-                ) : (
-                  <ArrowDownToLine className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                )}
-                <span>{updateLabel}</span>
-              </button>
-              <span className="w-px h-3 bg-border-strong shrink-0" aria-hidden="true" />
-            </>
-          )}
-
+          <IntegrityBadge />
           <span className="tabular-nums whitespace-nowrap text-text-muted px-1">
             {t('redesign.status.dailyReset', { time: resetCountdown })}
           </span>
 
           <span className="w-px h-3 bg-border-strong shrink-0" aria-hidden="true" />
+
+          {tauriRuntime && <WindowPinControl />}
 
           <button
             type="button"
@@ -320,14 +265,6 @@ export function StatusBar() {
         </div>
       </div>
 
-      {showStatusUpdatePanel && (
-        <Suspense fallback={null}>
-          <LazyUpdatePanel
-            onClose={() => setShowStatusUpdatePanel(false)}
-            anchorRef={updateLinkRef}
-          />
-        </Suspense>
-      )}
     </footer>
   );
 }

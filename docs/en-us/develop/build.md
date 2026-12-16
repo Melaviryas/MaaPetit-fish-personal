@@ -13,6 +13,12 @@ This guide covers setting up a Windows x64 build machine, compiling the Tauri de
 - **Python & uv**: [uv](https://docs.astral.sh/uv/) (automatically provisions CPython `3.12.10` from `.python-version` and installs locked wheels from `uv.lock`), or Python `>= 3.11` with `uv` on `PATH` when assembling runtimes. The packaged release embeds standalone CPython `3.12.10`.
 - **Shell & Network**: PowerShell (`pwsh` 7+ or Windows PowerShell) and HTTPS access to `npmjs.org`, `crates.io`, `pypi.org` (`files.pythonhosted.org`), `python.org`, and `github.com`.
 
+## Headless development
+
+From `client/`, run `pnpm run dev:daemon` to start both Vite and the Rust daemon. Open the printed MaaPetit Web URL and enter the one-time code. Use `pnpm run dev:daemon --allow-lan` only on a trusted network. Restart the command after Rust changes.
+
+The development hosts share the repository data directory by default. Stop the current host before switching. To reuse a running desktop development server, run `cargo run -p maapetit-daemon -- --port 12702 --data-dir <separate-directory>` from `client/src-tauri/`.
+
 ## Linux Development & Runtime (Experimental)
 
 Linux supports compiling and running the Tauri 2 (`WebKitGTK`) desktop client, connecting Linux controllers, and executing Python Agent tasks. The release workflow packages Linux separately from the Windows build script.
@@ -80,9 +86,9 @@ pnpm run build:app                                      # release: client/src-ta
 - **Linux walkthrough for the redesigned UI (#297)** (2026-12-11, Fedora 45 / GNOME Shell 51.1 / Wayland / WebKitGTK 2.54.3 / 3072×1920 @2x):
   - Verified: `:has()`, `color-mix()`, `backdrop-filter`, `@container`, `dvh`, `light-dark()`, `oklch()`, `accent-color`, `scrollbar-width` all supported; the system dark mode (`gsettings color-scheme prefer-dark`) is picked up by WebKit; CJK glyphs render correctly with no tofu; 850 / 1024 / 1280 window widths show no horizontal overflow (`scrollWidth == innerWidth`); with native decorations `--mp-titlebar-height` stays 0 so onboarding and overlay layers align correctly.
   - **Not covered**: X11 sessions untested; tray icon visibility on GNOME without the AppIndicator extension untested; the real Portal screen-capture consent dialog untested.
-- **Linux packages and updates**: After publication, `build-windows.yml` automatically calls `build-linux.yml` to attach `MaaPetit-*-linux-x86_64.tar.gz` from the same commit to that GitHub Release. Extract it and run `./MaaPetit.sh`. In-app update checks still compare versions only; `platformHasInstallableUpdate()` in `client/src/services/updateService.ts` keeps download and installation disabled.
-- **Global shortcuts are unreliable under Wayland**: the Linux backend of `tauri-plugin-global-shortcut` is an X11 `XGrabKey`, which cannot see Wayland-native windows — registration “succeeds” while nothing fires. The backend injects the session type into `window.__MAAPETIT_SESSION__` and the settings page warns accordingly, pointing at in-app buttons or the tray menu. Mouse side/middle buttons are Windows-only (`set_mouse_hotkeys` is entirely inside `#[cfg(windows)]`).
-- For controller selection, wrapping Flatpak launchers in host `gamescope`, and Portal permissions, see [Connection, Display & HDR](../manual/connection.md#linux-gnome-wayland-connection--verification) and [FAQ & Troubleshooting](../manual/faq.md#linux-gnome-wayland-troubleshooting).
+- **Linux distribution scope**: the Linux controllers above are development options. This personal release only distributes the Windows x64 portable package.
+- **Global shortcuts are unreliable under Wayland**: the Linux backend of `tauri-plugin-global-shortcut` is an X11 `XGrabKey`, which cannot see Wayland-native windows, registration “succeeds” while nothing fires. The backend injects the session type into `window.__MAAPETIT_SESSION__` and the settings page warns accordingly, pointing at in-app buttons or the tray menu. Mouse side/middle buttons are Windows-only (`set_mouse_hotkeys` is entirely inside `#[cfg(windows)]`).
+- For controller selection, wrapping Flatpak launchers in host `gamescope`, and Portal permissions, see [Connection, Display & HDR](../manual/connection.md#linux-gnome-wayland-connection--verification) and [FAQ & Troubleshooting](../manual/faq.md).
 
 ## Local Development (Windows & Linux)
 
@@ -152,11 +158,34 @@ Optional parameters on `scripts/build.ps1`:
 - `numpy==1.26.4`
 - `opencv-python==4.10.0.84`
 
-`scripts/release.py` (Windows) and `scripts/package_linux.py` (Linux) export the locked runtime dependencies with `uv export --frozen --no-default-groups`, install verified binary wheels plus `maapetit` (`src/maapetit/`) via `uv pip install --target --require-hashes`, and promote `site-packages/maa/bin` and `MaaAgentBinary` into `maafw/` with `maafw/integrity.json` and `licenses/MaaFramework-LGPL-3.0.md` — no separate SDK archive download is needed.
+`scripts/release.py` (Windows) and `scripts/package_linux.py` (Linux) export the locked runtime dependencies with `uv export --frozen --no-default-groups`, install verified binary wheels plus `maapetit` (`src/maapetit/`) via `uv pip install --target --require-hashes`, and promote `site-packages/maa/bin` and `MaaAgentBinary` into `maafw/` with `maafw/integrity.json` and `licenses/MaaFramework-LGPL-3.0.md` ; no separate SDK archive download is needed.
 
 ### `build/resource-models.lock.json`
 
 OCR assets in `resource/model/ocr/` (`det.onnx`, `rec.onnx`, `keys.txt`, PP-OCRv6 small from `MaaCommonAssets`) are checked against byte sizes and SHA-256 digests in `build/resource-models.lock.json`. If you update any OCR file, update `build/resource-models.lock.json` and `THIRD_PARTY_NOTICES.md` together.
+
+### Bundled Model Conversion & Validation (`scripts/optimize_onnx_models.py`)
+
+All six ONNX models under `resource/model/` use Opset >= 13 with FP16-B weight storage (FP16 weights plus in-graph `Cast(to=FLOAT)`, while compute and I/O stay FP32). After replacing or re-exporting a model, run from the repository root:
+
+```bash
+uv sync
+uv run python scripts/optimize_onnx_models.py --in-place --update-lock
+uv run python scripts/optimize_onnx_models.py --check
+```
+
+`--check` verifies the Opset floor, FP32 I/O, `Conv.kernel_shape`, Cast coverage for FP16-B, and conversion idempotency; commit the models and `build/resource-models.lock.json` only after every model reports `PASS`. `--validate-runtime` requires a usable ONNX Runtime or `cv2.dnn` backend and fails when neither can produce reference evidence.
+
+## Integrity Manifest and Signature
+
+Release packaging (scripts/release.py, scripts/release_macos.py, scripts/package_linux.py) writes integrity-manifest.json into the staging tree. It records Tier 1 (core files hashed on startup and before task runs), Tier 2 (the remaining static shipped files), and the injection-watching watched_dirs, then signs the manifest with an Ed25519 key as integrity-manifest.sig. The client verifies it offline and only shows a notice; it never blocks startup or tasks.
+
+- Signing needs OpenSSL 3. The scripts try OPENSSL_BIN, openssl, /opt/homebrew/opt/openssl@3/bin/openssl, and similar paths; the LibreSSL shipped with macOS does not support Ed25519 pkeyutl -rawin.
+- Generate the key pair once: openssl genpkey -algorithm ED25519 -out integrity_private.pem, take the last 32 bytes printed by openssl pkey -in integrity_private.pem -pubout -outform DER, and put them into the public-key constant in client/src-tauri/crates/maapetit-core/src/integrity.rs; store the private key in the GitHub Actions secret INTEGRITY_SIGNING_KEY.
+- Without the secret, packaging skips signing with a warning and still succeeds. While the public key is the all-zero placeholder, clients classify release packages as unofficial_build. Upstream release workflows set MAAPETIT_REQUIRE_INTEGRITY_SIGNATURE=1 automatically so missing signatures fail the build (local and fork builds without the secret skip signing with a warning).
+- Verification covers manifest files plus watched_dirs: tasks/, options/, resource/pipeline/, resource/platforms/, maapetit/, and dist/ are scanned recursively, while python/ and site-packages/ are scanned non-recursively for startup/path hooks. Runtime directories (config/, cache/, logs/, debug/, debug_exports/, assets/, exports/) are excluded. Copying the embedded runtime strips .pyc caches, but bare .pyc/.pyo already present in the staging tree stay in the manifest and are verified; only __pycache__/ and .pdb are ignored. Manifests bind platform and client_version; offline verification cannot detect rollbacks to older official releases sharing the same client_version.
+- Keypair self-check & scope boundaries: when INTEGRITY_SIGNING_KEY is set, packaging derives its Ed25519 public key and fails closed if OFFICIAL_PUBLIC_KEY in integrity.rs is still all-zero or mismatched; Windows Uninstall.exe is excluded from verification, and macOS Contents/MacOS/MaaPetit sits outside Contents/Resources/runtime and is covered by Apple bundle codesign and notarization.
+- Local debug builds (debug_assertions) report dev_build and are never treated as official packages.
 
 ## Build Caches, Licenses & Clean-Machine Prerequisites
 
@@ -172,16 +201,10 @@ Personal local AI editor files (such as `AGENTS*.md`, `CLAUDE*.md`, `GEMINI*.md`
 
 MaaPetit source code is licensed under `AGPL-3.0-only` (root `LICENSE`), with upstream licenses stored under `licenses/` and `THIRD_PARTY_NOTICES.md`. Game assets and OCR models carry their own respective terms separate from the code license.
 
-For automated GitHub Releases, incremental `.patch.zip` generation, and mirror synchronization, continue to [Testing, CI & Release](testing-and-ci.md).
+For the personal Windows x64 portable package and GitHub Release, see [Testing, CI & Release](testing-and-ci.md).
 
-## NSIS 3 Installer and Silent Updates
+## Personal portable distribution
 
-Use `./scripts/build.ps1 -Action Package -InstallerMode Required` to require NSIS 3. `Auto` (default) creates the installer when available and reports a skip otherwise; `Skip` creates archives only. The Python equivalent is `python scripts/release.py package --installer auto|required|skip`.
+Use the personal Release page to download the Windows x64 portable ZIP and compare its SHA-256. Extract into a separate folder. The shipping workflow does not create an installer or an incremental ZIP, and the app has no background updater.
 
-> Uninstall uses a static file whitelist generated at install time. Files added by later in-app ZIP or incremental updates may remain after uninstall; this avoids deleting user files outside the manifest.
-
-To wrap an existing portable ZIP or staged directory, run `python scripts/release.py installer --input artifacts/MaaPetit-v<version>-win-x86_64.zip`. Compiler discovery checks `MAAPETIT_MAKENSIS`, PATH, `NSISDIR`, Program Files and `.build/nsis/*/makensis.exe`. No global software is installed. Windows 2022 CI uses `Auto`: it logs the compiler version and builds the setup package when NSIS is available, and skips that optional package otherwise. A generated setup executable is included in SHA256SUMS.
-
-The Unicode NSIS wizard supports Simplified Chinese and English. It installs per user at `%LOCALAPPDATA%\Programs\MaaPetit`, rejecting drive roots, Temp, Program Files and Windows folders. Close MaaPetit before installing. Upgrades preserve `config/`, `cache/`, `logs/` and `debug/`. Uninstall keeps user data by default, including silent `/S` removal.
-
-Background update checks are enabled by default every 30 minutes. Settings offer 15/30/60/360 minutes or disable automatic updates. The top bar shows a progress ring, then a download arrow. Only clicking the ready arrow while tasks are idle applies the update and restarts. In-app updates prefer the runtime ZIP and incremental patches over setup.exe. Release notes open in a centered dialog after an interactive upgrade launch, never on first install or unattended autostart.
+If a developer uses the retained local installer tool, its uninstall follows a static file whitelist and keeps user data by default. The personal release workflow does not use this tool.

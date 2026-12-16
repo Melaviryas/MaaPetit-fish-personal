@@ -7,7 +7,6 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
-import zipfile
 from unittest import mock
 
 import release
@@ -37,12 +36,14 @@ class ReleaseCacheTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             exe = root / "mxu.exe"
+            exe.with_name("maapetitd.exe").write_bytes(b"MZ-daemon")
             exe.write_bytes(b"MZ-fake-desktop-client")
             licenses = self._make_fake_licenses(root / "stage")
             cache_dir = root / "client-cache"
 
             release.save_client_cache(cache_dir, exe, licenses)
             cached_exe, cached_licenses = release.validate_client_cache(cache_dir)
+            self.assertEqual(cached_exe.with_name("maapetitd.exe").read_bytes(), b"MZ-daemon")
 
             self.assertEqual(cached_exe.read_bytes(), b"MZ-fake-desktop-client")
             self.assertTrue((cached_licenses / "index.json").is_file())
@@ -52,6 +53,7 @@ class ReleaseCacheTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             exe = root / "mxu.exe"
+            exe.with_name("maapetitd.exe").write_bytes(b"MZ-daemon")
             exe.write_bytes(b"MZ-original")
             licenses = self._make_fake_licenses(root / "stage")
             cache_dir = root / "client-cache"
@@ -70,18 +72,17 @@ class ReleaseCacheTests(unittest.TestCase):
                 release.validate_client_cache(cache_dir)
 
     def test_validate_client_cache_rejects_modified_compile_time_embedded_inputs(self):
-        import publish_release
 
         with tempfile.TemporaryDirectory() as tmp:
             fake_root = Path(tmp) / "repo"
             (fake_root / "client").mkdir(parents=True)
             (fake_root / "client/package.json").write_text('{"version":"1.0.0"}\n', encoding="utf-8")
             (fake_root / "build").mkdir(parents=True)
-            (fake_root / "build/update-mirrors.json").write_text('{"repository":"a/b"}\n', encoding="utf-8")
             (fake_root / "resource/data").mkdir(parents=True)
             (fake_root / "resource/data/diagnostic_images.json").write_text('{"mask":1}\n', encoding="utf-8")
 
             exe = Path(tmp) / "mxu.exe"
+            exe.with_name("maapetitd.exe").write_bytes(b"MZ-daemon")
             exe.write_bytes(b"MZ-embedded-test")
             licenses = self._make_fake_licenses(Path(tmp) / "stage")
             cache_dir = Path(tmp) / "client-cache"
@@ -90,21 +91,11 @@ class ReleaseCacheTests(unittest.TestCase):
                 release.save_client_cache(cache_dir, exe, licenses)
                 release.validate_client_cache(cache_dir)
 
-                # Changing update-mirrors.json must invalidate the prebuilt client cache.
-                (fake_root / "build/update-mirrors.json").write_text('{"repository":"a/c"}\n', encoding="utf-8")
-                with self.assertRaisesRegex(ValueError, "embedded input"):
-                    release.validate_client_cache(cache_dir)
-
-                # Re-save, then changing diagnostic_images.json must also invalidate the cache.
+                # Changing the local UID mask must invalidate the prebuilt client cache.
                 release.save_client_cache(cache_dir, exe, licenses)
                 (fake_root / "resource/data/diagnostic_images.json").write_text('{"mask":2}\n', encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "embedded input"):
                     release.validate_client_cache(cache_dir)
-
-        workflow = (ROOT / ".github/workflows/build-windows.yml").read_text(encoding="utf-8")
-        for rel in release.CLIENT_EMBEDDED_INPUTS:
-            self.assertIn(rel, workflow)
-            self.assertIn(rel, publish_release.CLIENT_CHANGE_PATHS)
 
     def test_collect_dependency_licenses_supports_compressed_crate_cache(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -181,6 +172,7 @@ class ReleaseCacheTests(unittest.TestCase):
             fake_root.mkdir(parents=True, exist_ok=True)
             (fake_root / "interface.json").write_text(json.dumps({"version": "0.1.0"}), encoding="utf-8")
             exe = fake_root / "mxu.exe"
+            exe.with_name("maapetitd.exe").write_bytes(b"MZ-daemon")
             exe.write_bytes(b"MZ")
             stages: list[Path] = []
 
@@ -200,24 +192,6 @@ class ReleaseCacheTests(unittest.TestCase):
 
             self.assertEqual(len(stages), 1)
             self.assertFalse(stages[0].exists())
-
-    def test_portable_changelog_accepts_only_the_current_root_file(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            source = root / "CHANGELOG.md"
-            source.write_text("# MaaPetit-fish-personal 更新日志\n\n- test\n", encoding="utf-8")
-            archive = root / "portable.zip"
-            with zipfile.ZipFile(archive, "w") as archive_zip:
-                archive_zip.write(source, "CHANGELOG.md")
-            release.verify_personal_changelog(archive, source)
-            with zipfile.ZipFile(archive, "w") as archive_zip:
-                archive_zip.writestr("CHANGELOG.md", "# upstream")
-            with self.assertRaisesRegex(ValueError, "exact root CHANGELOG.md"):
-                release.verify_personal_changelog(archive, source)
-            with zipfile.ZipFile(archive, "w"):
-                pass
-            with self.assertRaisesRegex(ValueError, "exact root CHANGELOG.md"):
-                release.verify_personal_changelog(archive, source)
 
     def test_is_local_helper_allows_root_agents_md_and_filters_personal_overrides(self):
         fake_root = Path("/repo")

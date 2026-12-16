@@ -6,7 +6,7 @@ import inspect
 import json
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from maa.custom_action import CustomAction
 import numpy as np
@@ -17,7 +17,6 @@ from maapetit.agent import food_vision as food_v
 from maapetit.agent import protocols as agent_protocols
 from maapetit.agent.action import bazaar_bridge_fishing as bf_mod
 from maapetit.agent.action import coastal_fishing as cf_mod
-from maapetit.agent.action import fishing as f_mod
 from maapetit.agent.fishing_vision import NO_STAMINA_KEYWORDS
 from maapetit.agent.navigation import controller as nav_ctrl
 from maapetit.agent.network_recovery import NetworkFatal, NetworkOk
@@ -95,6 +94,9 @@ class _FakeFoodVision:
     def inspect(self, _frame):
         return self._state
 
+    def eat_rejected(self, _frame):
+        return False
+
 
 class _FakeClock:
     def __init__(self, step: float = 0.2):
@@ -122,7 +124,7 @@ class FishingSharedTests(unittest.TestCase):
             self.assertIs(getattr(fs, proto_name), getattr(agent_protocols, proto_name))
         for removed in ("FishingRuntimeHooks", "DEFAULT_HOOKS", "_resolve_hooks"):
             self.assertFalse(hasattr(fs, removed), f"fishing_shared must not expose {removed}")
-        for mod in (f_mod, cf_mod, bf_mod):
+        for mod in (cf_mod, bf_mod):
             self.assertFalse(hasattr(mod, "_runtime_hooks"), mod.__name__)
             self.assertFalse(hasattr(mod, "FishingRuntimeHooks"), mod.__name__)
         # Typed fakes work directly against shared helpers without hooks.
@@ -192,17 +194,26 @@ class FishingSharedTests(unittest.TestCase):
             rt_no_auto, ad_no_auto, _FakeFoodVision(hunger_zero=True), "f0", auto_eat=False, mode=bazaar_mode,
             fishing_vision=stub_vision,
         )
-        self.assertEqual(res_no_auto, fs.StaminaExhausted(frame="f0"))
+        self.assertEqual(res_no_auto, fs.StaminaExhausted(frame="f0", stop_reason="未开启自动吃食物"))
         self.assertEqual(ad_no_auto.released, 1)
         self.assertTrue(any("街市绕桥钓鱼" in m for m in rt_no_auto.logs))
 
         rt_no_cfg = _FakeRuntime()
-        res_no_cfg = fs.ensure_stamina(
-            rt_no_cfg, _FakeAdapter(), _FakeFoodVision(food_configured=False), "f0", auto_eat=True, mode=coastal_mode,
-            fishing_vision=stub_vision,
-        )
-        self.assertEqual(res_no_cfg, fs.StaminaExhausted(frame="f0"))
-        self.assertTrue(any("未配置食物" in m for m in rt_no_cfg.logs))
+        food = _FakeFoodVision(food_configured=False)
+        with patch.object(fv, "retract_if_line_still_active") as retract, patch.object(food_v, "perform_safe_eat") as eat:
+            res_no_cfg = fs.ensure_stamina(
+                rt_no_cfg, _FakeAdapter(), food, "f0", auto_eat=True, mode=coastal_mode, fishing_vision=stub_vision,
+            )
+            self.assertEqual(res_no_cfg, fs.StaminaExhausted("f0", "快捷栏未配置食物"))
+            self.assertTrue(any("未配置食物" in m for m in rt_no_cfg.logs))
+            fallback = fs.try_fallback_eat(
+                rt_no_cfg, food, "f0", auto_eat=True, exhausted_recoveries=0, reason="没有力气",
+                mode=coastal_mode, fishing_vision=stub_vision,
+            )
+            self.assertEqual(fallback, fs.FallbackEatBlocked(0, "快捷栏未配置食物"))
+            retract.assert_not_called()
+            eat.assert_not_called()
+            self.assertEqual(rt_no_cfg.sleeps, [])
 
         rt_eat = _FakeRuntime()
         with patch.object(food_v, "perform_safe_eat", side_effect=lambda *_a, **_kw: (True, 1, "f_after")):
@@ -218,8 +229,9 @@ class FishingSharedTests(unittest.TestCase):
                 rt_fail, _FakeAdapter(), _FakeFoodVision(), "f0", auto_eat=True, mode=coastal_mode,
                 fishing_vision=stub_vision,
             )
-        self.assertEqual(res_fail, fs.StaminaExhausted(frame="f_fail"))
-        self.assertTrue(any("连续 2 次按 Z" in m for m in rt_fail.logs))
+        self.assertEqual(res_fail, fs.StaminaExhausted(frame="f_fail", stop_reason="进食后未能确认体力恢复"))
+        self.assertFalse(any("连续 2 次按 Z" in m for m in rt_fail.logs))
+        self.assertTrue(any("未能确认体力恢复" in m for m in rt_fail.logs))
 
     def test_try_fallback_eat_returns_typed_outcomes_without_embedding_stop_policy(self) -> None:
         self.assertNotIn("continue_on_unconfirmed", inspect.signature(fs.try_fallback_eat).parameters)
@@ -231,6 +243,10 @@ class FishingSharedTests(unittest.TestCase):
             return ref
 
         def _eat_unconfirmed(*_a, **_kw):
+            self.assertEqual(_kw["max_attempts"], 2)
+            self.assertEqual(_kw["pre_eat_settle_s"], 0.35)
+            self.assertEqual(_kw["pre_eat_timeout_s"], 5.2)
+            self.assertTrue(callable(_kw["eat_rejected_fn"]))
             events.append("eat")
             return (False, 0, None)
 
@@ -248,8 +264,8 @@ class FishingSharedTests(unittest.TestCase):
             )
         self.assertEqual(events, ["retract", "eat"])
         self.assertEqual(ad.released, 1)
-        self.assertEqual(res_unconf, fs.FallbackEatUnconfirmed(eaten=0, next_recoveries=1))
-        self.assertEqual(rt.logs, [])
+        self.assertEqual(res_unconf, fs.FallbackEatUnconfirmed(eaten=0, next_recoveries=1, stop_reason="进食后未能确认体力恢复"))
+        self.assertIn("进食后未能确认体力恢复", rt.logs[-1])
 
         rt_rec = _FakeRuntime()
         with (
@@ -269,7 +285,7 @@ class FishingSharedTests(unittest.TestCase):
             auto_eat=False, exhausted_recoveries=0, reason="没有力气", mode=mode,
             fishing_vision=stub_vision,
         )
-        self.assertEqual(res_blocked, fs.FallbackEatBlocked(next_recoveries=0))
+        self.assertEqual(res_blocked, fs.FallbackEatBlocked(next_recoveries=0, stop_reason="未开启自动吃食物"))
         self.assertTrue(any("安全停止" in m for m in rt_blocked.logs))
 
         rt_stopped = _FakeRuntime()
@@ -433,6 +449,8 @@ class FishingSharedTests(unittest.TestCase):
             incomplete_reel_log_fmt="第 {cast_idx} 竿收线未完成（{reel_outcome}）。",
         )
         self.assertEqual(res_inc, fs.CastMiss(stopped=False))
+        self.assertTrue(res_inc.after_bite)
+        self.assertEqual(res_inc.cause, "reel_incomplete")
         self.assertTrue(any("收线未完成" in m for m in rt.logs))
 
         seen_recognize_name: list[bool] = []
@@ -543,7 +561,6 @@ class FishingSharedTests(unittest.TestCase):
             "_pitch_to_top_down",
         )
         for mod, action_cls in (
-            (f_mod, f_mod.FishingAction),
             (cf_mod, cf_mod.CoastalFishingAction),
             (bf_mod, bf_mod.BazaarBridgeFishingAction),
         ):
@@ -553,117 +570,7 @@ class FishingSharedTests(unittest.TestCase):
                 self.assertFalse(hasattr(instance, attr), f"{action_cls.__name__} must not define {attr}")
             self.assertFalse(hasattr(mod, "_runtime_hooks"), mod.__name__)
 
-    def test_spot_fishing_stop_during_settlement_preserves_catch_accounting(self) -> None:
-        class _SpotFakeAdapter(_FakeAdapter):
-            capture_requires_foreground = False
-
-            def wait(self, _sec: float, *, restore: bool = False) -> None:
-                pass
-
-        class _SpotFakeRuntime(_FakeRuntime):
-            display_profile = f_mod.DisplayProfile.WINDOWED
-            capture_vertical_scale = 1.0
-
-            def __init__(self):
-                super().__init__([np.zeros((1, 1, 3), dtype=np.uint8)])
-                self._adapter = _SpotFakeAdapter()
-
-            def _foreground_input(self):
-                return self._adapter
-
-            def diagnostic(self, *_a, **_kw) -> None:
-                pass
-
-            def press_key(self, *_a, **_kw) -> None:
-                pass
-
-        class _FakeStatsTracker:
-            def __init__(self, *_a, **_kw):
-                self.fish_rarity: dict[str, str] = {}
-                self.recorded: list[tuple[str | None, dict]] = []
-                self.finished: dict | None = None
-
-            def try_detect_account(self, *_a, **_kw) -> str:
-                return "default"
-
-            def record_catch(self, name, **kw) -> None:
-                self.recorded.append((name, kw))
-
-            def finish(self, **kw) -> None:
-                self.finished = {**kw, "fish": Counter(kw["fish"])}
-
-        for reel_outcome, expected_fish, expected_is_new in (
-            ("caught", "星光鱼", False),
-            ("new_catch", "蓝鳍鱼", True),
-        ):
-            with self.subTest(reel_outcome=reel_outcome):
-                rt = _SpotFakeRuntime()
-                tracker = _FakeStatsTracker()
-                vision = SimpleNamespace(bite_ready=True, tool_tab_ready=False, rod_action_ready=False)
-                coastal_vision = SimpleNamespace(reticle_ready=False)
-                food_vision = SimpleNamespace(ready=False)
-                detector = SimpleNamespace(detect=lambda _f: None)
-                net_ok = NetworkOk(frame=np.zeros((1, 1, 3), dtype=np.uint8))
-                net_guard = SimpleNamespace(check_and_recover=lambda *_a, **_kw: net_ok)
-                bite_res = fs.BiteDetected(
-                    hit=SimpleNamespace(scale=1.0, cc_score=0.95, sq_score=0.05),
-                    frame="f_bite",
-                )
-                reel_res = SimpleNamespace(
-                    outcome=reel_outcome,
-                    red_events=1,
-                    dialogue_frame="f_dlg",
-                    catch_toast_frames=("f_toast",),
-                    toast_detected=True,
-                )
-
-                def _recognize_and_stop(*_a, **_kw):
-                    rt.stopped = True
-                    return SimpleNamespace(name=expected_fish, is_radiant=False)
-
-                def _finish_dialogue_and_stop(*_a, **_kw):
-                    rt.stopped = True
-                    return SimpleNamespace(name=expected_fish, is_radiant=True)
-
-                argv = SimpleNamespace(
-                    node_name="Fishing",
-                    custom_action_param=json.dumps(
-                        {"max_casts": 5, "auto_aim": False, "auto_eat": False, "record_harvest": True}
-                    ),
-                )
-                with (
-                    patch.object(f_mod, "Runtime", return_value=rt),
-                    patch.object(f_mod, "FishingVision", return_value=vision),
-                    patch.object(f_mod, "CoastalVision", return_value=coastal_vision),
-                    patch.object(f_mod, "CoastalAdaptiveTracker", return_value=SimpleNamespace()),
-                    patch.object(f_mod, "DialogueDetector", return_value=detector),
-                    patch.object(f_mod, "FoodVision", return_value=food_vision),
-                    patch.object(f_mod, "CoastalSampleCollector", return_value=SimpleNamespace(submit=lambda *_a, **_kw: None)),
-                    patch.object(f_mod.NetworkReconnectGuard, "from_context", return_value=net_guard),
-                    patch.object(f_mod, "FishingSessionTracker", return_value=tracker),
-                    patch.object(f_mod, "has_fishing_blocking_popup_cue", return_value=False),
-                    patch.object(f_mod, "_set_left_hold"),
-                    patch.object(f_mod, "confirm_cast_entered", return_value=fs.CastConfirmed(frame="f_cast")),
-                    patch.object(f_mod, "wait_for_bite", return_value=bite_res),
-                    patch.object(f_mod, "run_reel_loop", return_value=reel_res),
-                    patch.object(fv, "inspect_catch_toast_rarity", return_value=("rare", (10, 20, 30))),
-                    patch.object(fv, "recognize_catch_info", side_effect=_recognize_and_stop),
-                    patch.object(fv, "finish_catch_dialogue", side_effect=_finish_dialogue_and_stop),
-                    patch("maapetit.agent.telemetry.record_task_metrics"),
-                ):
-                    result = f_mod.FishingAction().run(object(), argv)
-
-                self.assertFalse(result)
-                self.assertIsNotNone(tracker.finished)
-                self.assertEqual(tracker.finished["status"], "stopped")
-                self.assertEqual(tracker.finished["catches"], 1)
-                self.assertEqual(dict(tracker.finished["fish"]), {expected_fish: 1})
-                self.assertEqual(tracker.finished["catches"], sum(tracker.finished["fish"].values()))
-                self.assertEqual(len(tracker.recorded), 1)
-                self.assertEqual(tracker.recorded[0][0], expected_fish)
-                self.assertEqual(tracker.recorded[0][1]["is_new"], expected_is_new)
-
-    def test_coastal_first_cast_stop_during_settlement_binds_aim_extra_meta(self) -> None:
+    def test_coastal_first_cast_stop_during_settlement_commits_locally(self) -> None:
         from maapetit.agent.game_keys import GameKeys
 
         class _CoastalFakeAdapter(_FakeAdapter):
@@ -726,6 +633,9 @@ class FishingSharedTests(unittest.TestCase):
             def note_catch_radiant(self, _name) -> None:
                 pass
 
+            def note_new_catch(self) -> None:
+                self.new_catches += 1
+
             def note_last_catch(self, name, **kw) -> None:
                 self.last_catches.append((name, kw))
 
@@ -763,18 +673,10 @@ class FishingSharedTests(unittest.TestCase):
             record_verify_result=lambda **_kw: None,
             record_aim_outcome=lambda *_a, **_kw: None,
         )
-        sampler = SimpleNamespace(
-            submit=lambda *_a, **_kw: None,
-            maybe_capture_lighting_shift=lambda _f: None,
-            finish=lambda: None,
-        )
         aim_res = SimpleNamespace(status="hit_cast", drop_xy=(500.0, 300.0), cancel_reason=None, frame=None)
         net_ok = NetworkOk(frame=dummy_frame)
         net_guard = SimpleNamespace(check_and_recover=lambda *_a, **_kw: net_ok)
-        submitted_samples: list[dict] = []
 
-        def _fake_submit_aim_samples(*_a, **kw):
-            submitted_samples.append(kw)
 
         def _fake_finish_cast_and_reel(*_a, **_kw):
             rt.stopped = True
@@ -807,7 +709,6 @@ class FishingSharedTests(unittest.TestCase):
                 patch.object(cf_mod, "CoastalAdaptiveTracker", return_value=adaptive_tracker),
                 patch.object(cf_mod, "DialogueDetector", return_value=SimpleNamespace(detect=lambda _f: None)),
                 patch.object(cf_mod, "FoodVision", return_value=SimpleNamespace(ready=False)),
-                patch.object(cf_mod, "CoastalSampleCollector", return_value=sampler),
                 patch.object(cf_mod.NetworkReconnectGuard, "from_context", return_value=net_guard),
                 patch.object(cf_mod, "FishingSessionTracker", return_value=tracker),
                 patch.object(cf_mod, "ensure_fishing_rod_equipped", return_value=True),
@@ -820,30 +721,17 @@ class FishingSharedTests(unittest.TestCase):
                 patch.object(cf_mod, "detect_fish_shadows", return_value=[fish]),
                 patch.object(cf_mod, "select_fish_shadows", return_value=[fish]),
                 patch.object(cf_mod, "aim_and_cast_reticle", return_value=aim_res),
-                patch.object(cf_mod, "submit_aim_samples", side_effect=_fake_submit_aim_samples),
                 patch.object(cf_mod, "pitch_to_top_down"),
                 patch.object(action, "_verify_fish_multi_angle", return_value=(fish, 0)),
                 patch.object(action, "_finish_cast_and_reel", side_effect=_fake_finish_cast_and_reel),
                 patch.object(cf_mod, "ensure_stamina", return_value=fs.StaminaReady(frame=dummy_frame)),
                 patch.object(nav_ctrl, "relative_camera"),
-                patch("maapetit.agent.telemetry.record_task_metrics"),
+                patch("maapetit.agent.performance.record_task_metrics"),
             ):
                 stack.enter_context(cm)
             result = action.run(object(), argv)
 
         self.assertFalse(result)
-        self.assertEqual(len(submitted_samples), 1)
-        self.assertEqual(
-            submitted_samples[0]["extra_meta"],
-            {
-                "target_quality": "all",
-                "cast_strategy": "flick_cast",
-                "ocean_side": "right",
-                "ocean_mode": "ai_seg",
-            },
-        )
-        self.assertEqual(submitted_samples[0]["bite_outcome"], "caught")
-        self.assertEqual(submitted_samples[0]["catch_name"], expected_fish)
         self.assertEqual(len(tracker.synced), 1)
         self.assertEqual(tracker.synced[0]["casts"], 1)
         self.assertEqual(tracker.synced[0]["catches"], 1)
@@ -875,7 +763,7 @@ class FishingSharedTests(unittest.TestCase):
         harvest_counts: Counter[str] = Counter()
         synced: list[dict] = []
         stats_tracker = SimpleNamespace(
-            new_catches=0,
+            note_new_catch=Mock(),
             try_detect_account=lambda *_a, **_kw: "default",
             note_catch_rarity=lambda *_a, **_kw: None,
             note_catch_radiant=lambda *_a, **_kw: None,
@@ -905,7 +793,6 @@ class FishingSharedTests(unittest.TestCase):
                 "aim_and_cast_reticle",
                 return_value=SimpleNamespace(status="hit_cast", drop_xy=(640, 260), cancel_reason=None, frame=dummy_frame),
             ),
-            patch.object(bf_mod, "submit_aim_samples"),
             patch.object(action, "_finish_cast_and_reel", side_effect=_finish_and_stop),
         ):
             spot_res = action._fish_current_spot(
@@ -913,7 +800,6 @@ class FishingSharedTests(unittest.TestCase):
                 SimpleNamespace(tool_tab_ready=False, rod_action_ready=False),
                 SimpleNamespace(detect=lambda _f: None),
                 _FakeFoodVision(ready=False),
-                SimpleNamespace(maybe_capture_lighting_shift=lambda _f: None, submit=lambda *_a, **_kw: None),
                 side="north", spot_label="北岸西角", max_catches=5, catches=0, casts=0,
                 bite_timeout=10.0, reel_timeout=10.0, auto_eat=False, record_harvest=True,
                 avoid_competition=False, harvest_counts=harvest_counts, stats=stats,
@@ -922,7 +808,7 @@ class FishingSharedTests(unittest.TestCase):
 
         self.assertEqual(spot_res, bf_mod.SpotStopped(catches=1, casts=1, eats=0))
         self.assertEqual(dict(harvest_counts), {"月光鱼": 1})
-        self.assertEqual(stats_tracker.new_catches, 1)
+        stats_tracker.note_new_catch.assert_called_once_with()
         self.assertEqual(len(synced), 1)
         self.assertEqual(dict(synced[0]["fish"]), {"月光鱼": 1})
 
@@ -946,7 +832,6 @@ class FishingSharedTests(unittest.TestCase):
                 SimpleNamespace(tool_tab_ready=False, rod_action_ready=False),
                 SimpleNamespace(detect=lambda _f: None),
                 _FakeFoodVision(ready=False),
-                SimpleNamespace(maybe_capture_lighting_shift=lambda _f: None, submit=lambda *_a, **_kw: None),
                 side="north", spot_label="北岸西角", max_catches=5, catches=0, casts=0,
                 bite_timeout=10.0, reel_timeout=10.0, auto_eat=False, record_harvest=False,
                 avoid_competition=False, harvest_counts=Counter(), stats=Counter(),
@@ -963,7 +848,7 @@ class FishingSharedTests(unittest.TestCase):
         )
         rt = _FakeRuntime([dummy_frame])
         stats_tracker = SimpleNamespace(
-            new_catches=0, try_detect_account=lambda *_a, **_kw: "default",
+            note_new_catch=Mock(), try_detect_account=lambda *_a, **_kw: "default",
             note_catch_rarity=lambda *_a, **_kw: None, note_catch_radiant=lambda *_a, **_kw: None,
             note_last_catch=lambda *_a, **_kw: None, sync=lambda **_kw: None, flush=lambda *_a, **_kw: None,
         )
@@ -981,7 +866,7 @@ class FishingSharedTests(unittest.TestCase):
             patch.object(
                 bf_mod,
                 "try_fallback_eat",
-                return_value=fs.FallbackEatUnconfirmed(eaten=0, next_recoveries=1),
+                return_value=fs.FallbackEatUnconfirmed(eaten=0, next_recoveries=1, stop_reason="进食后未能确认体力恢复"),
             ),
         ):
             spot_res = action._fish_current_spot(
@@ -989,15 +874,13 @@ class FishingSharedTests(unittest.TestCase):
                 SimpleNamespace(tool_tab_ready=False, rod_action_ready=False),
                 SimpleNamespace(detect=lambda _f: None),
                 _FakeFoodVision(ready=False),
-                SimpleNamespace(maybe_capture_lighting_shift=lambda _f: None, submit=lambda *_a, **_kw: None),
                 side="north", spot_label="北岸西角", max_catches=5, catches=0, casts=0,
                 bite_timeout=10.0, reel_timeout=10.0, auto_eat=True, record_harvest=False,
                 avoid_competition=False, harvest_counts=Counter(), stats=Counter(),
                 stats_tracker=stats_tracker, network_guard=net_guard,
             )
 
-        self.assertEqual(spot_res, bf_mod.SpotStop(catches=0, casts=0, eats=0))
-        self.assertTrue(any("进食后未能确认体力恢复" in m for m in rt.logs))
+        self.assertEqual(spot_res, bf_mod.SpotStop(catches=0, casts=0, eats=0, stop_reason="进食后未能确认体力恢复"))
 
 
 if __name__ == "__main__":

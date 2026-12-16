@@ -55,8 +55,6 @@ jobs:
               - 'pyproject.toml'
               - 'uv.lock'
               - 'CHANGELOG.md'
-              - 'client/src/utils/cuisineRecipes.ts'
-              - 'client/src/utils/cuisineRecipesEn.ts'
               - 'client/package.json'
               - 'client/src-tauri/Cargo.toml'
               - 'client/src-tauri/crates/**/Cargo.toml'
@@ -77,9 +75,7 @@ jobs:
               - 'client/package.json'
               - 'client/src-tauri/**'
               - 'rust-toolchain.toml'
-              - 'build/update-mirrors.json'
               - 'resource/data/diagnostic_images.json'
-              - 'client/src/data/aggregatorWikiIcons.json'
               - '.github/workflows/ci.yml'
             docs:
               - 'docs/**'

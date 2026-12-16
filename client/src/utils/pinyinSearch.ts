@@ -45,6 +45,24 @@ const PINYIN_MATCH_OPTIONS = {
 } as const;
 
 /**
+ * Aggregator list endpoints use literal server-side search, so Latin pinyin
+ * and mixed Han/pinyin queries must be filtered against unsearched results.
+ * Keep single-letter input, digit-bearing star codes, and uppercase
+ * eight-letter star codes on the server so those searches retain backend
+ * pagination, while allowing 8-letter lowercase full pinyin (e.g. `huanggua`)
+ * to match locally. English nicknames and lowercase star codes can use the
+ * explicit server-search fallback exposed by the aggregator UI.
+ */
+export function isPinyinSearchQuery(query: string): boolean {
+  const normalized = query.normalize('NFKC').trim();
+  if (!normalized || /\d/.test(normalized) || !/\p{Script=Latin}/u.test(normalized)) return false;
+  if (/^[A-Z]{8}$/.test(normalized)) return false;
+  if (!/^[\p{Script=Han}\p{Script=Latin}\s]+$/u.test(normalized)) return false;
+  const latinLetters = normalized.match(/\p{Script=Latin}/gu)?.length ?? 0;
+  return latinLetters >= 2 || /\p{Script=Han}/u.test(normalized);
+}
+
+/**
  * 收集文本中除索引 0 以外的词起始位置，避免拼音首字母跨词腰误命中
  * （例如 `yg` 不应匹配「钓[鱼高]手」，但仍可匹配「云果」「通过云果获得食谱」「大花马齿苋」的 `mcx`）。
  */
@@ -69,10 +87,10 @@ function getWordStartIndices(text: string): number[] {
  * 判断单段文本是否匹配查询词：
  * 1. 先执行 NFKC 归一化、忽略大小写的字面包含匹配（覆盖汉字、英文、数字与符号）；
  * 2. 若查询含拉丁字母且文本含汉字，则进一步执行从词首开始的连续拼音匹配，支持：
- *    - 拼音首字母速查（如 `syt` -> `时鱼汤`、`hryj` -> `黑绒月季`、`mgd` -> `玫瑰鿕`）
- *    - 全拼与音节前缀（如 `shiyutang` / `shiyut` / `shi yu` -> `时鱼汤`）
- *    - 中拼混输（如 `时yt` -> `时鱼汤`）
- *    - 常见多音字、繁体汉字及 `v`/`u` 替代 `ü`（如 `lvxrk` / `luxrk` -> `绿向日葵`）
+ *    - 拼音首字母速查（如 `ny` -> `鲶鱼`）
+ *    - 全拼与音节前缀（如 `nianyu` / `niany` / `nian yu` -> `鲶鱼`）
+ *    - 中拼混输（如 `鲶y` -> `鲶鱼`）
+ *    - 常见多音字、繁体汉字及 `v`/`u` 替代 `ü`（如 `lvcs` / `lucs` -> `绿刺鲨`）
  */
 export function matchesPinyinText(text: string | undefined | null, query: string): boolean {
   if (text == null) return false;

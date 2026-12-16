@@ -2,7 +2,7 @@ import {useEffect,useRef} from 'react';
 import {invoke} from '@tauri-apps/api/core';
 import {mkdir,readTextFile,writeTextFile} from '@tauri-apps/plugin-fs';
 import {toast} from 'sonner';
-import {detectPlatform,getDataPath,getDebugDir,isTauri,joinPath} from '@/utils/paths';
+import {detectPlatform,getDebugDir,isTauri,joinPath} from '@/utils/paths';
 
 export const desktopAvailable=()=>isTauri()&&detectPlatform()==='windows';
 type Packet={image:string;locked?:boolean;capture?:boolean;opacity?:number;pin?:boolean};
@@ -43,9 +43,7 @@ export function useDeskWindow(kind:'stats'|'preview',enabled:boolean,render:Rend
       await writeTextFile(control,JSON.stringify({...packet,key,stamp:Date.now()}));
       if(!started&&!disposed){
         started=Date.now();
-        const cwd=await getDataPath();
-        if(!disposed)await invoke('run_action',{instanceId:'fish-window-'+kind,program:joinPath(cwd,'python','pythonw.exe'),
-          args:'-m maapetit.agent.fish_window '+kind+' '+key,cwd,waitForExit:false,useCmd:false});
+        if(!disposed)await invoke('open_personal_window',{kind,key});
       }
     }catch(e){
       if(!disposed){

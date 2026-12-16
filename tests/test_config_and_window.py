@@ -3,12 +3,11 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-import tempfile
-from unittest import mock
 import re
 import unittest
 
 from maapetit.agent import game_keys
+import incremental
 import publish_release
 from maapetit.agent import start_game
 
@@ -45,9 +44,18 @@ class TestConfigAndWindowConsistency(unittest.TestCase):
             for option in task.get("option", []):
                 self.assertIn(option, all_options, f"{context} references unknown option {option!r}")
 
-        self.assertIn("fishing_spot", all_tasks)
+        self.assertNotIn("fishing_spot", all_tasks)
+        self.assertNotIn("MaaPetit_Fishing", pipeline_entries)
+        self.assertNotIn("Fishing", {p["name"] for p in presets})
+        pond, = (p for p in presets if p["name"] == "InlandLakeFishing")
+        self.assertEqual(pond["task"], [
+            {"name": "fishing_inland_lake", "enabled": True},
+        ])
+        self.assertFalse(any(key.startswith("Fishing_") for key in all_options))
+        self.assertIn("fishing_inland_lake", all_tasks)
+        self.assertIn("fishing_bazaar_bridge", all_tasks)
         self.assertIn("fishing_coastal", all_tasks)
-        self.assertIn("Fishing_TargetQuality", all_options)
+        self.assertIn("InlandLakeFishing_TargetQuality", all_options)
         self.assertIn("CoastalFishing_TargetQuality", all_options)
 
         for preset in presets:
@@ -159,14 +167,9 @@ class TestConfigAndWindowConsistency(unittest.TestCase):
 
     def test_changelog_sections_parseable(self) -> None:
         content = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8-sig")
-        self.assertTrue(content.startswith("# MaaPetit-fish-personal 更新日志\n"))
-        sections = re.findall(r"^## (v[\d.]+)（[^）]+）$", content, re.MULTILINE)
-        version = "v" + json.loads((ROOT / "interface.json").read_text(encoding="utf-8"))["version"]
-        self.assertEqual(sections[0], version)
-        self.assertEqual(sections, sorted(set(sections), key=lambda v: tuple(map(int, v[1:].split("."))), reverse=True))
-        self.assertTrue({"v0.5.2","v0.5.1","v0.5.0","v0.4.3","v0.4.2","v0.4.1","v0.4"}.issubset(sections))
-        self.assertIn(version, (ROOT / ("ver" + version[1:] + ".txt")).read_text(encoding="utf-8"))
-        self.assertTrue(all("- " in section for section in content.split("\n## ")[1:]))
+        matches = list(publish_release.SECTION_RE.finditer(content))
+        self.assertGreaterEqual(len(matches), 1)
+        self.assertTrue(publish_release.has_notes(matches[0][3]))
 
     def test_release_notes_prepend_full_package_download_guidance(self) -> None:
         import os
@@ -174,18 +177,13 @@ class TestConfigAndWindowConsistency(unittest.TestCase):
         prev_repo = os.environ.get("GITHUB_REPOSITORY")
         os.environ["GITHUB_REPOSITORY"] = "architect9331/MaaPetit"
         try:
-            # The upstream publish helper still uses the upstream changelog format.
-            with tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
-                (root / "CHANGELOG.md").write_text("## [0.1.11]\n\n- Test note\n",encoding="utf-8")
-                with mock.patch.object(publish_release,"ROOT",root):
-                    notes = publish_release.release_notes("0.1.11", "v0.1.11", "deadbeef")
+            notes = publish_release.release_notes("0.6.0", "v0.6.0", "deadbeef")
         finally:
             if prev_repo is None:
                 os.environ.pop("GITHUB_REPOSITORY", None)
             else:
                 os.environ["GITHUB_REPOSITORY"] = prev_repo
-        self.assertIn("MaaPetit-v0.1.11-win-x86_64.zip", notes)
+        self.assertIn("MaaPetit-v0.6.0-win-x86_64.zip", notes)
         self.assertIn(".patch.zip", notes)
 
     def test_tauri_startup_avoids_local_appdata_dependencies(self) -> None:
@@ -194,10 +192,7 @@ class TestConfigAndWindowConsistency(unittest.TestCase):
         cargo_toml = tomllib.loads(
             (ROOT / "client" / "src-tauri" / "Cargo.toml").read_text(encoding="utf-8")
         )
-        http_dep = cargo_toml["dependencies"]["tauri-plugin-http"]
-        self.assertIsInstance(http_dep, dict)
-        self.assertIs(http_dep.get("default-features"), False)
-        self.assertNotIn("cookies", http_dep.get("features", []))
+        self.assertNotIn("tauri-plugin-http", cargo_toml["dependencies"])
 
         tauri_conf = json.loads(
             (ROOT / "client" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8")
@@ -223,6 +218,30 @@ class TestConfigAndWindowConsistency(unittest.TestCase):
             {"version": "0.1.17-beta.1", "files": {"interface.json": h_a, "MaaPetit.exe": h_b}}
         )
         self.assertEqual(snap["version"], "0.1.17-beta.1")
+
+    def test_start_game_configure_maafw_dir_falls_back_when_unpacked(self) -> None:
+        import os
+        import tempfile
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            env = {"MAAFW_BINARY_PATH": str(root / "missing")}
+            with mock.patch.dict(os.environ, env), mock.patch.object(
+                start_game, "ROOT", root
+            ), mock.patch.object(Path, "cwd", return_value=root):
+                self.assertIsNone(start_game._configure_maafw_dir())
+                self.assertNotIn("MAAFW_BINARY_PATH", os.environ)
+
+                maafw_dir = root / "maafw"
+                maafw_dir.mkdir()
+                self.assertEqual(start_game._configure_maafw_dir(), maafw_dir)
+                self.assertEqual(os.environ.get("MAAFW_BINARY_PATH"), str(maafw_dir))
+
+
+    def test_incremental_checked_path_rejects_debug_exports(self) -> None:
+        with self.assertRaisesRegex(ValueError, "Invalid runtime file path"):
+            incremental.checked_path("debug_exports/a.zip")
 
 
 if __name__ == "__main__":

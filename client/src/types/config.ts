@@ -16,6 +16,8 @@ export interface SchedulePolicy {
 
 // 保存的任务配置
 export interface SavedTask {
+  /** Effective personal-only scalar tuning, also used by the native scheduler. */
+  personalFishing?: Record<string, string | number | boolean>;
   id: string;
   taskName: string; // 对应 interface 中的 task.name
   customName?: string; // 用户自定义名称
@@ -103,43 +105,8 @@ export interface RecentlyClosedInstance {
   preAction?: LegacyActionConfig;
 }
 
-// MirrorChyan 更新频道
-export type UpdateChannel = 'stable' | 'beta';
-
 // 截图帧率类型
 export type ScreenshotFrameRate = 'unlimited' | '5' | '1' | '0.2' | '0.033';
-
-// MirrorChyan 设置
-//
-// 这里只保留非敏感元数据：完整 CDK / GitHub PAT 由 Rust `CredentialService`
-// 存入操作系统凭据库（Windows Credential Manager / macOS Keychain /
-// Linux Secret Service），不会出现在配置文件、备份或导出包中。
-export interface MirrorChyanSettings {
-  channel: UpdateChannel; // 更新频道：stable(正式版) / beta(公测版)
-  autoUpdate?: boolean;
-  autoCheckIntervalMinutes?: number;
-  /** CDK 是否已写入系统凭据库（只用于 UI 状态展示） */
-  cdkConfigured?: boolean;
-  /** CDK 末四位（仅用于界面提示，不可还原完整 CDK） */
-  cdkLast4?: string;
-  /** GitHub PAT 是否已写入系统凭据库 */
-  githubPatConfigured?: boolean;
-  /** GitHub PAT 末四位（仅用于界面提示） */
-  githubPatLast4?: string;
-  /** 凭据存储类型；当前仅支持操作系统凭据库 */
-  credentialStorage?: 'os';
-  /** 凭据存储格式版本，便于后续迁移 */
-  credentialVersion?: number;
-  /** 用户自定义的 GitHub 镜像前缀列表（持久化在用户配置中，更新软件不会被覆盖） */
-  customMirrors?: string[];
-  /** 关闭并发测速与 GitHub 直连，仅按顺序使用用户填写的自定义镜像站 */
-  customMirrorsOnly?: boolean;
-}
-
-// 代理设置
-export interface ProxySettings {
-  url: string; // 代理地址，格式：http://host:port 或 socks5://host:port
-}
 
 // 调试信息悬浮窗配置（完全独立于钓鱼数据悬浮窗）
 export type DebugOverlayPosition =
@@ -161,6 +128,7 @@ export interface DebugOverlaySettings {
   customY?: number;
   collapsed: boolean;
   clickThroughLocked: boolean;
+  antiCapture: boolean;
   /** 背景不透明度百分比（35–100，默认 86） */
   opacity: number;
   /** 是否显示 detail=True 的详细调试日志 */
@@ -175,6 +143,7 @@ export const defaultDebugOverlaySettings: DebugOverlaySettings = {
   position: 'top-left',
   collapsed: false,
   clickThroughLocked: false,
+  antiCapture: true,
   opacity: 86,
   showDetailLogs: true,
   maxLogLines: 60,
@@ -224,6 +193,7 @@ export function normalizeDebugOverlaySettings(
     customY,
     collapsed: Boolean(raw?.collapsed),
     clickThroughLocked: Boolean(raw?.clickThroughLocked),
+    antiCapture: raw?.antiCapture !== false,
     opacity,
     showDetailLogs:
       typeof raw?.showDetailLogs === 'boolean'
@@ -249,6 +219,8 @@ export interface HotkeySettings {
 // 运行时为明文；落盘由 Rust 使用系统凭据库中的密钥加密。
 export interface CustomWebhookNotificationConfig {
   id: string;
+  /** Automatic delivery is enabled when omitted. */
+  enabled?: boolean;
   type: 'customWebhook';
   url: string;
   /** 每行一个 "名称: 值" 形式的请求头，可为空 */
@@ -264,6 +236,8 @@ export interface CustomWebhookNotificationConfig {
  */
 export interface QqBotNotificationConfig {
   id: string;
+  /** Automatic delivery is enabled when omitted. */
+  enabled?: boolean;
   type: 'qqBot';
   format?: 'plain' | 'markdown';
   appId: string;
@@ -322,11 +296,20 @@ export type FishingOverlayPosition =
 /** 钓鱼悬浮窗显示时机 */
 export type FishingOverlayShowMode = 'fishing' | 'always';
 
+/** 钓鱼悬浮窗 UI 样式：原版数据面板 / 灵动岛（极光液态玻璃） */
+export type FishingOverlayUiMode = 'classic' | 'dynamic-island';
+
+/** 灵动岛磨砂玻璃主题 */
+export type FishingIslandTheme = 'dark' | 'light' | 'aurora' | 'system';
+
+/** 灵动岛收缩与唤醒方式 */
+export type FishingIslandCollapseMode = 'auto-dot' | 'hover-only' | 'never';
+
 /** 钓鱼数据悬浮窗设置 */
 export interface FishingOverlaySettings {
   /** 是否启用屏幕钓鱼数据悬浮窗（默认关闭） */
   enabled: boolean;
-  /** 显示时机：仅钓鱼挂机时显示 / 常驻显示 */
+  /** 显示时机：仅钓鱼挂机时显示 / 游戏运行时常驻 */
   showMode: FishingOverlayShowMode;
   /** 停靠位置预设或自由拖动自定义位置 */
   position: FishingOverlayPosition;
@@ -338,18 +321,66 @@ export interface FishingOverlaySettings {
   collapsed: boolean;
   /** 鼠标穿透锁定：true 全窗穿透（按住 Alt 悬停抬头临时解锁）；false 智能抬头交互 */
   clickThroughLocked: boolean;
+  antiCapture: boolean;
   /** 背景不透明度百分比（45-95，默认 84） */
   opacity: number;
+  /** UI 样式：原版保留不变，通过下拉框切换灵动岛 */
+  uiMode: FishingOverlayUiMode;
+  /** 灵动岛磨砂玻璃主题 */
+  islandTheme: FishingIslandTheme;
+  /** 灵动岛收缩/唤醒方式 */
+  islandCollapseMode: FishingIslandCollapseMode;
+  /** 无操作自动收缩为灵动点的时长（秒，5–120，默认 15） */
+  islandAutoCollapseSec: number;
+  /** 游戏启动自动化钓鱼时自动展开灵动岛全图（默认关闭） */
+  islandAutoExpandOnFishing: boolean;
+  /** 收缩为点时钓获金/紫/焕彩鱼短暂弹出微通知（默认开启） */
+  islandRareCatchToast: boolean;
 }
 
 export const defaultFishingOverlaySettings: FishingOverlaySettings = {
   enabled: false,
   showMode: 'fishing',
-  position: 'top-right',
+  position: 'top-center',
   collapsed: false,
   clickThroughLocked: false,
+  antiCapture: true,
   opacity: 84,
+  uiMode: 'dynamic-island',
+  islandTheme: 'dark',
+  islandCollapseMode: 'never',
+  islandAutoCollapseSec: 15,
+  islandAutoExpandOnFishing: false,
+  islandRareCatchToast: true,
 };
+
+/**
+ * 主窗口置顶（Pin）设置。
+ *
+ * 只有「置顶窗口点击穿透」会被持久化（`settings.windowPinClickThrough`）；
+ * 置顶本身与透明度属于「临时摆一下」的显示态，跨会话残留会让用户下次启动时
+ * 面对一个自己没印象的置顶/半透明窗口，因此只作为运行期状态使用。
+ */
+export interface WindowPinSettings {
+  /** 是否让主窗口常驻最前（浮在窗口化/无边框全屏的游戏之上） */
+  enabled: boolean;
+  /** 置顶态整窗不透明度百分比（40-100，100 表示不透明） */
+  opacity: number;
+  /** 置顶时整窗点击穿透（持久化偏好，默认开启）；按住 Alt 临时恢复交互 */
+  clickThrough: boolean;
+  /** 透明度是否被用户手动调过（仅本次会话有效，用于「首次自动套用 80%」） */
+  opacityCustomized: boolean;
+}
+
+export const defaultWindowPinSettings: WindowPinSettings = {
+  enabled: false,
+  opacity: 100,
+  clickThrough: true,
+  opacityCustomized: false,
+};
+
+/** 开启点击穿透后自动套用的默认不透明度（用户未手动调整过时使用） */
+export const DEFAULT_PIN_CLICK_THROUGH_OPACITY = 80;
 
 // 应用设置
 export interface AppSettings {
@@ -358,11 +389,13 @@ export interface AppSettings {
   explorationEnabled?: boolean;
   theme: 'light' | 'dark' | 'system';
   accentColor?: AccentColor; // 强调色
-  language: 'system' | 'zh-CN' | 'zh-TW' | 'en-US' | 'ja-JP' | 'ko-KR';
+  language: 'system' | 'zh-CN' | 'zh-TW' | 'en-US' | 'ja-JP' | 'ko-KR' | 'vi-VN';
   backgroundImage?: string; // 背景图片路径
   backgroundOpacity?: number; // 背景图片不透明度 (0-100)
   /** 删除等危险操作是否需要二次确认 */
   confirmBeforeDelete?: boolean;
+  /** 是否按游戏 UID 分账号隔离钓鱼与收获统计（默认 true；关闭后统一写入默认记录） */
+  multiAccountStats?: boolean;
   /** 每个实例最多保留的日志条数（超出自动丢弃最旧的） */
   maxLogsPerInstance?: number;
   autoClearLogsOnLaunch?: boolean;
@@ -373,9 +406,9 @@ export interface AppSettings {
   lastCacheCleanupAt?: number;
   windowSize?: WindowSize;
   windowPosition?: WindowPosition; // 窗口位置
-  mirrorChyan?: MirrorChyanSettings;
-  proxy?: ProxySettings; // 代理设置
   showOptionPreview?: boolean; // 是否在任务列表显示选项预览
+  /** 是否启用界面轻动效（默认 true；系统减少动态效果优先） */
+  interfaceMotionEnabled?: boolean;
   sidePanelExpanded?: boolean; // 右侧面板是否展开（连接+截图）
   connectionPanelExpanded?: boolean; // 连接设置卡片是否展开
   screenshotPanelExpanded?: boolean; // 实时截图卡片是否展开
@@ -390,9 +423,10 @@ export interface AppSettings {
   preflightAcks?: string[]; // 运行前检查中选择不再提示的项目
   externalNotification?: ExternalNotificationSettings; // 外部通知设置（多渠道 + 投递条件）
   hotkeys?: HotkeySettings; // 快捷键设置
+  minimap?: import('../windows/minimapTypes').MinimapSettings;
   tcpCompatMode?: boolean; // 通信兼容模式，强制使用 TCP 而非 IPC
   webServerEnabled?: boolean; // Web 服务器是否启用（默认 false，重启生效）
-  allowLanAccess?: boolean; // Web UI 允许局域网访问（绑定 0.0.0.0，重启生效）
+  allowLanHttp?: boolean; // 已确认通过明文 HTTP 允许局域网访问（绑定 0.0.0.0，重启生效）
   webServerPort?: number; // Web 服务器监听端口（默认 12701，重启生效）
   minimizeToTray?: boolean; // 关闭时最小化到托盘（默认 false）
   releaseWindowWhenIdle?: boolean; // 没有任务时断开游戏窗口，开始任务时再连接（默认 true）
@@ -401,20 +435,14 @@ export interface AppSettings {
   autoStartRemovedInstanceName?: string; // 被删除的自动执行配置名称（用于提示用户）
   /** 前置动作轮询设备就绪后、连接前的额外延迟秒数（默认 5，仅通过编辑 mxu.json 修改） */
   preActionConnectDelaySec?: number;
-  /** 是否开启错误与运行诊断上报（帮助改进软件），默认 true；调试 / 开发版本强制关闭 */
-  helpImproveSoftware?: boolean;
-  /** 是否开启路线与坐标调优数据上报（帮助改进软件），默认 true；调试 / 开发版本强制关闭 */
-  helpImproveRouteTelemetry?: boolean;
   /** Windows HDR 画面兼容模式：自动识别 / 强制浮点采集 / 关闭（默认 auto） */
   hdrCaptureMode?: HdrCaptureMode;
   /** Windows HDR 色调映射亮度补偿百分比（50-150，默认 100） */
   hdrBrightness?: number;
   /** 钓鱼数据悬浮窗设置（屏幕半透明 HUD） */
   fishingOverlay?: FishingOverlaySettings;
-  /** 是否开启海岸与天气视觉采样上报（帮助改进软件），默认 true；调试 / 开发版本强制关闭 */
-  helpImproveCoastalSamples?: boolean;
-  /** 是否开启祝福闪光匿名统计上报（帮助改进软件），默认 true */
-  helpImproveBlessingStats?: boolean;
+  /** 置顶窗口是否点击穿透（本功能唯一持久化的字段，默认开启） */
+  windowPinClickThrough?: boolean;
   /** 独立调试信息悬浮窗配置（默认关闭） */
   debugOverlay?: DebugOverlaySettings;
 }
@@ -444,18 +472,6 @@ export const defaultWindowSize: WindowSize = {
   width: 1280,
   height: 800,
 };
-
-// 默认 MirrorChyan 设置
-export const defaultMirrorChyanSettings: MirrorChyanSettings = {
-  channel: 'stable',
-  autoUpdate: true,
-  autoCheckIntervalMinutes: 30,
-};
-
-export const AUTO_UPDATE_INTERVALS = [15, 30, 60, 360] as const;
-export function normalizeAutoUpdateInterval(minutes: number | undefined): number {
-  return AUTO_UPDATE_INTERVALS.includes(minutes as typeof AUTO_UPDATE_INTERVALS[number]) ? minutes! : 30;
-}
 
 // 默认截图帧率
 export const defaultScreenshotFrameRate: ScreenshotFrameRate = '1';
@@ -496,6 +512,8 @@ export const defaultConfig: MxuConfig = {
     accentColor: defaultAccentColor,
     language: 'zh-CN',
     confirmBeforeDelete: false,
+    multiAccountStats: true,
+    interfaceMotionEnabled: true,
     maxLogsPerInstance: DEFAULT_MAX_LOGS_PER_INSTANCE,
     autoClearLogsOnLaunch: true,
     logRetentionDays: 7,
@@ -503,11 +521,6 @@ export const defaultConfig: MxuConfig = {
     lastLogCleanupAt: 0,
     lastCacheCleanupAt: 0,
     windowSize: defaultWindowSize,
-    mirrorChyan: defaultMirrorChyanSettings,
-    helpImproveSoftware: true,
-    helpImproveRouteTelemetry: true,
-    helpImproveCoastalSamples: true,
-    helpImproveBlessingStats: true,
   },
 };
 

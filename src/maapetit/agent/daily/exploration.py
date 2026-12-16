@@ -18,6 +18,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
+import random
 import re
 import time as wall_time
 from typing import TYPE_CHECKING
@@ -27,25 +28,29 @@ import numpy as np
 
 from maapetit.agent.img_types import F32Array, Frame, I16Array, MaskBool
 from maapetit.agent.client_config import node_action_params
+from maapetit.agent.daily.catalog import DEFAULT_DIALOGUE_CHOICE_BLACKLIST
 from maapetit.agent.daily.runtime import OCRHit, RESOURCE, Runtime
 from maapetit.agent.game_keys import Binding
-from maapetit.agent.game_view import DisplayProfile, GameFrameSizeError, require_game_frame, scale_bottom_anchored_roi
+from maapetit.agent.game_view import (
+    DisplayProfile,
+    GameFrameSizeError,
+    panel_x,
+    require_game_frame,
+    scale_bottom_anchored_roi,
+)
 from maapetit.agent.mouse_guard import has_unmodified_key_down, is_any_key_down
 from maapetit.agent.navigation.beacon_nav import VK_LSHIFT, sprint_button_state
 from maapetit.agent.navigation.controller import ForegroundInput, scroll_controller, swipe_controller
 from maapetit.agent.navigation.models import GameWindowClosed
 from maapetit.agent.scheduling import PeriodicSchedule
 from maapetit.agent.task_control import TaskStopped, active_session
+from maapetit.agent.vision import anisotropic_scale
 
 if TYPE_CHECKING:
     from maapetit.agent.claim_assist import CollectionAssistVision
     from maapetit.agent.coastal_vision import CoastalVision
-    from maapetit.agent.cooking_vision import CookingVision
-    from maapetit.agent.crafting_vision import CraftingVision
     from maapetit.agent.fishing_vision import FishingVision
     from maapetit.agent.food_vision import FoodVision
-    from maapetit.agent.rhythm_vision import RhythmVision
-    from maapetit.agent.tongs_vision import BugNetVision, TongsVision
 
 
 # Normalized 1280x720 ROIs calibrated from launch-day 《星布谷地》 screenshots.
@@ -75,185 +80,20 @@ INTERACT_F_ROI = (830, 340, 50, 180)
 # Broader ROI & fade-tolerant SQ floor used only while suppressing dialogue detection when
 # overworld `[F]` prompts (possibly stacked or mid fade-in) overlap `CHOICE_ROI`.
 DIALOGUE_INTERACT_F_ROI = (820, 220, 70, 300)
-PICKUP_PILL_X = 865
-PICKUP_PILL_W = 220
 INTERACT_F_CC_THRESHOLD = 0.84
 INTERACT_F_SQ_THRESHOLD = 0.86
 DIALOGUE_INTERACT_F_SQ_THRESHOLD = 0.80
-PICKUP_TEXT_CC_THRESHOLD = 0.86
-PICKUP_TEXT_SQ_THRESHOLD = 0.88
-PICKUP_LABEL_PICK = "拾取"
-PICKUP_LABEL_HARVEST = "采摘"
-PICKUP_LABEL_SNOWBALL = "拾取雪球"
-PICKUP_LABEL_OPEN = "打开"
-DEFAULT_PICKUP_EXACT_LABELS: tuple[str, ...] = (PICKUP_LABEL_PICK,)
-DEFAULT_DIALOGUE_CHOICE_BLACKLIST: tuple[str, ...] = (
-    # 友邻（邻居）一级入口与日常互动菜单（覆盖解包全部随机句式变体）
-    "有事找你",
-    "有点事找你",
-    "找你有点事",
-    "聊一聊",
-    "闲聊",
-    "聊天",
-    "和你聊聊",
-    "陪我聊聊",
-    "找你聊聊",
-    "聊点什么",
-    "送礼",
-    "赠礼",
-    "送礼物",
-    "送份礼物",
-    "赠送礼物",
-    "送你礼物",
-    "礼物送你",
-    "礼物请收下",
-    "聚餐",
-    "一起去玩",
-    "陪我逛一逛",
-    "玩游戏吧",
-    "玩小游戏",
-    "查看指南",
-    "开始游戏",
-    "友邻服饰",
-    "友邻衣橱",
-    "推荐穿搭",
-    "推荐新衣服",
-    "推荐你一套新衣服",
-    "换装",
-    "搬家",
-    "搬迁计划",
-    "确认搬迁",
-    "定居",
-    "邀请入住",
-    "一起散步",
-    "邀你同行",
-    "合影",
-    # 友邻邀约控制与专属交互
-    "原地等我",
-    "跟紧我",
-    "自由活动",
-    "先玩到这",
-    "下次再一起玩",
-    "下次一起玩",
-    "退出邀约",
-    "进入邀约",
-    "占卜一下",
-    "兑换玩偶",
-    "换个玩偶",
-    "探险整备",
-    "探险计划",
-    "出去探险",
-    "这次的探险",
-    "斗虫",
-    "听你唱歌",
-    "海边唱歌",
-    "交通问答",
-    "猜个石",
-    "猜猜石",
-    "过两招",
-    "切磋",
-    "咏春",
-    "买帽子",
-    "继续除草",
-    "先不除草",
-    "暂停种植",
-    "继续种植",
-    "今天我生日",
-    "今天你生日",
-    "星订单",
-    "牵星日的拥抱",
-    "去看流星雨",
-    # 友邻议价与买卖确认
-    "再便宜",
-    "便宜点",
-    "便宜一点",
-    "便宜一些",
-    "谈钱吧",
-    "不想参加竞价",
-    # 功能 NPC / 商店 / 万象馆 / 航行传送菜单
-    "星海旅行",
-    "星海航行",
-    "去星海",
-    "去星空街市",
-    "星空街市",
-    "返回星球",
-    "拜访好友",
-    "送我回家",
-    "晚点再出发",
-    "逛街",
-    "商店",
-    "购买",
-    "买点什么",
-    "我想买点",
-    "买东西",
-    "出售",
-    "卖东西",
-    "卖闲置",
-    "高价收购",
-    "菜价",
-    "今日菜市",
-    "碎钱铺",
-    "捐赠",
-    "时光手簿",
-    "生态建议",
-    "万象礼券",
-    "缔结挚友",
-    "开石",
-    "扩建",
-    "改造",
-    "兑换",
-    # 友邻与功能菜单常见退回/收尾/二次确认项
-    "没什么事",
-    "没事了",
-    "现在没事了",
-    "暂时没事",
-    "有其他的事",
-    "还有其他事",
-    "下次再说",
-    "下次再来",
-    "下次聊",
-    "晚点再聊",
-    "我想好再找你",
-    "先不了",
-    "先不玩",
-    "再见",
-    "回见",
-    "我随便逛逛",
-    "我再想想",
-    "让我再想想",
-    # 进食确认对话，避免自动对话误点继续食用浪费食物
-    "继续食用",
-    "确定食用",
-    "确认食用",
-)
 _KEYWORD_SPLIT_RE = re.compile(r"[,，、;；\s]+")
-_PICKUP_SEP_RE = re.compile(r"[\s·•:：]+")
 _CHOICE_NORM_RE = re.compile(r"[\s·•:：，,。.!！?？~～…]+")
 
 
-def _normalize_pickup_text(text: str) -> str:
-    return _PICKUP_SEP_RE.sub("", text or "")
+# Screen-space reference shared by the passive dialogue-close guard and tests.
+INTERACT_PILL_X = 865
+INTERACT_PILL_W = 220
 
 
 def _normalize_choice_text(text: str) -> str:
     return _CHOICE_NORM_RE.sub("", text or "")
-
-
-def parse_pickup_keywords(raw: str | Iterable[str] | None) -> tuple[str, ...]:
-    """Parse comma/space/顿号-separated pickup filter keywords into a deduplicated tuple."""
-    if raw is None:
-        return ()
-    tokens = _KEYWORD_SPLIT_RE.split(raw) if isinstance(raw, str) else list(raw)
-    result: list[str] = []
-    seen: set[str] = set()
-    for token in tokens:
-        if not isinstance(token, str):
-            continue
-        cleaned = _normalize_pickup_text(token)
-        if cleaned and cleaned not in seen:
-            seen.add(cleaned)
-            result.append(cleaned)
-    return tuple(result)
 
 
 def parse_dialogue_choice_keywords(raw: str | Iterable[str] | None) -> tuple[str, ...]:
@@ -324,13 +164,6 @@ class _AssistFrameCache:
             self.tab_visible_resolved = True
         return self.tab_visible_value
 
-    def get_yellow_candidates(
-        self,
-        resolve: Callable[[], list[tuple[int, int, int, int]]],
-    ) -> list[tuple[int, int, int, int]]:
-        if self.yellow_candidates is None:
-            self.yellow_candidates = resolve()
-        return self.yellow_candidates
 
     def begin_eat_check(self, initial_blocked: bool) -> None:
         self.eat_checked = False
@@ -359,225 +192,15 @@ class _ChoiceMenuCache:
         self.settle_boxes = None
 
 
-@dataclass(frozen=True)
-class PickupHit:
-    kind: str  # "template" | "ocr"
-    label: str
-
-
-class PickupDetector:
-    """Fast (<0.5ms) detector for 《星布谷地》 `[F]` interact prompts with sub-toggle & keyword filtering."""
-
-    def __init__(
-        self,
-        image_root: Path = RESOURCE / "image" / "exploration",
-        *,
-        exact_labels: Iterable[str] = DEFAULT_PICKUP_EXACT_LABELS,
-        blacklist: Iterable[str] = (),
-        extra_whitelist: Iterable[str] = (),
-    ):
-        self._image_root = image_root
-        self._f_tpl = self._load_bgr("interact_f.png")
-        self._pickup_tpl = self._load_bgr("pickup_text.png")
-        self._exact_labels: tuple[str, ...] = ()
-        self._blacklist: tuple[str, ...] = ()
-        self._extra_whitelist: tuple[str, ...] = ()
-        self._last_rejected_sig: I16Array | None = None
-        self._last_rejected_at: float = 0.0
-        self.configure_filter(
-            exact_labels=exact_labels,
-            blacklist=blacklist,
-            extra_whitelist=extra_whitelist,
-        )
-
-    def configure_filter(
-        self,
-        *,
-        exact_labels: Iterable[str] = DEFAULT_PICKUP_EXACT_LABELS,
-        blacklist: Iterable[str] = (),
-        extra_whitelist: Iterable[str] = (),
-    ) -> None:
-        self._exact_labels = parse_pickup_keywords(exact_labels)
-        self._blacklist = parse_pickup_keywords(blacklist)
-        self._extra_whitelist = parse_pickup_keywords(extra_whitelist)
-        self.reset_cache()
-
-    @property
-    def exact_labels(self) -> tuple[str, ...]:
-        return self._exact_labels
-
-    @property
-    def blacklist(self) -> tuple[str, ...]:
-        return self._blacklist
-
-    @property
-    def extra_whitelist(self) -> tuple[str, ...]:
-        return self._extra_whitelist
-
-    def is_blacklisted(self, label: str) -> bool:
-        norm = _normalize_pickup_text(label)
-        return bool(norm) and any(bad in norm for bad in self._blacklist)
-
-    def is_whitelisted(self, label: str) -> bool:
-        norm = _normalize_pickup_text(label)
-        if not norm or self.is_blacklisted(norm):
-            return False
-        if norm in self._exact_labels:
-            return True
-        return any(kw in norm for kw in self._extra_whitelist)
-
-    def _load_bgr(self, filename: str) -> Frame | None:
-        path = self._image_root / filename
-        if not path.is_file():
-            return None
-        raw = cv2.imdecode(np.fromfile(str(path), dtype=np.uint8), cv2.IMREAD_COLOR)
-        return np.ascontiguousarray(raw) if raw is not None and raw.ndim == 3 else None
-
-    @property
-    def ready(self) -> bool:
-        return self._f_tpl is not None or self._pickup_tpl is not None
-
-    @staticmethod
-    def _match_bgr(crop: Frame, tpl: Frame) -> tuple[float, float, int, int]:
-        if crop.shape[0] < tpl.shape[0] or crop.shape[1] < tpl.shape[1]:
-            return (0.0, 0.0, 0, 0)
-        cc_map = cv2.matchTemplate(crop, tpl, cv2.TM_CCOEFF_NORMED)
-        _, cc_val, _, cc_loc = cv2.minMaxLoc(cc_map)
-        lx, ly = int(cc_loc[0]), int(cc_loc[1])
-        patch = crop[ly : ly + tpl.shape[0], lx : lx + tpl.shape[1]]
-        sq_val = float(cv2.matchTemplate(patch, tpl, cv2.TM_SQDIFF_NORMED)[0, 0])
-        return (1.0 - sq_val, float(cc_val), lx, ly)
-
-    @staticmethod
-    def _has_trailing_pill_text(crop: Frame, lx: int, ly: int, th: int) -> bool:
-        """Return True if the charcoal interact pill continues with text after `拾取`.
-
-        In `pickup_text.png` (80x34), `拾取` spans x=17..55 and x=56..79 is dark charcoal
-        fill (~BGR [43, 46, 54]). Checking in-pill columns beyond x=58 distinguishes bare
-        `[F] 拾取` (even on bright snow backgrounds) from extended prompts like `[F] 拾取雪球`.
-        """
-        x1 = lx + 58
-        x2 = min(crop.shape[1], lx + 124)
-        if x2 - x1 < 8:
-            return False
-        top = crop[max(0, ly + 1) : min(crop.shape[0], ly + 5), x1:x2]
-        bot = crop[max(0, ly + th - 5) : min(crop.shape[0], ly + th - 1), x1:x2]
-        mid = crop[max(0, ly + 5) : min(crop.shape[0], ly + th - 5), x1:x2]
-        if top.size == 0 or bot.size == 0 or mid.size == 0:
-            return False
-
-        def _charcoal_cols(band: Frame) -> MaskBool:
-            b = band[:, :, 0].astype(np.int16)
-            g = band[:, :, 1].astype(np.int16)
-            r = band[:, :, 2].astype(np.int16)
-            mask = (np.abs(b - 43) <= 22) & (np.abs(g - 46) <= 22) & (np.abs(r - 54) <= 22)
-            return mask.mean(axis=0) >= 0.5
-
-        in_pill_cols = _charcoal_cols(top) & _charcoal_cols(bot)
-        if not np.any(in_pill_cols):
-            return False
-        pill_mid = mid[:, in_pill_cols]
-        cream_ink = (
-            (pill_mid[:, :, 0] >= 160)
-            & (pill_mid[:, :, 1] >= 180)
-            & (pill_mid[:, :, 2] >= 185)
-        )
-        return int(cream_ink.sum()) >= 12
-
-    @staticmethod
-    def _pill_sig(frame: Frame, fy: int) -> I16Array:
-        y1 = max(0, fy - 20)
-        y2 = min(720, fy + 20)
-        crop = frame[y1:y2, 875:1055]
-        gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
-        return cv2.resize(gray, (36, 10), interpolation=cv2.INTER_AREA).astype(np.int16)
-
-    def reset_cache(self) -> None:
-        self._last_rejected_sig = None
-        self._last_rejected_at = 0.0
-
-    @staticmethod
-    def _pill_row_hits(row_hits: list[OCRHit]) -> list[OCRHit]:
-        """Keep the leftmost contiguous OCR cluster belonging to the `[F]` interact pill."""
-        if len(row_hits) <= 1:
-            return row_hits
-        pill_hits = [row_hits[0]]
-        prev_box = row_hits[0].box
-        for hit in row_hits[1:]:
-            box = hit.box
-            gap = box[0] - (prev_box[0] + prev_box[2])
-            if gap > 24:
-                break
-            pill_hits.append(hit)
-            prev_box = box
-        return pill_hits
-
-    def detect(self, frame: Frame, runtime: Runtime | None = None) -> PickupHit | None:
-        if frame.ndim != 3 or frame.shape[0] < 720 or frame.shape[1] < 1280:
-            return None
-        if not self._exact_labels and not self._extra_whitelist:
-            return None
-
-        fy = 445
-        f_matched = False
-        if self._f_tpl is not None:
-            fx, fy0, fw, fh = INTERACT_F_ROI
-            sq_f, cc_f, _, ly = self._match_bgr(frame[fy0 : fy0 + fh, fx : fx + fw], self._f_tpl)
-            if cc_f < INTERACT_F_CC_THRESHOLD or sq_f < INTERACT_F_SQ_THRESHOLD:
-                self.reset_cache()
-                return None
-            fy = fy0 + ly + self._f_tpl.shape[0] // 2
-            f_matched = True
-
-        # Fast template path (<0.4ms) for bare `[F] 拾取` only; extended labels like `[F] 拾取雪球`
-        # carry trailing cream ink inside the pill and must fall through to exact OCR evaluation.
-        if self._pickup_tpl is not None and self.is_whitelisted(PICKUP_LABEL_PICK):
-            ry = max(0, fy - 26)
-            rh = min(52, 720 - ry)
-            crop = frame[ry : ry + rh, PICKUP_PILL_X : PICKUP_PILL_X + PICKUP_PILL_W]
-            sq_p, cc_p, lx_p, ly_p = self._match_bgr(crop, self._pickup_tpl)
-            if (
-                cc_p >= PICKUP_TEXT_CC_THRESHOLD
-                and sq_p >= PICKUP_TEXT_SQ_THRESHOLD
-                and not self._has_trailing_pill_text(crop, lx_p, ly_p, self._pickup_tpl.shape[0])
-            ):
-                self.reset_cache()
-                return PickupHit("template", PICKUP_LABEL_PICK)
-
-        # Safe OCR fallback ONLY when `[F]` badge is confirmed and pill changed since last rejected prompt.
-        if f_matched and runtime is not None:
-            now = wall_time.monotonic()
-            sig = self._pill_sig(frame, fy)
-            if (
-                self._last_rejected_sig is not None
-                and (now - self._last_rejected_at) < 1.5
-                and float(np.abs(sig - self._last_rejected_sig).mean()) < 4.5
-            ):
-                return None
-            ocr_y = max(0, fy - 24)
-            ocr_h = min(48, 720 - ocr_y)
-            hits = runtime.ocr(roi=(875, ocr_y, 195, ocr_h), frame=frame)
-            row_hits = [
-                h
-                for h in hits
-                if h.text.strip() and abs((h.box[1] + h.box[3] / 2.0) - fy) <= 18.0
-            ]
-            row_hits.sort(key=lambda h: h.box[0])
-            pill_hits = self._pill_row_hits(row_hits)
-            combined_label = _normalize_pickup_text("".join(h.text for h in pill_hits))
-            if combined_label and (
-                self.is_blacklisted(combined_label)
-                or any(self.is_blacklisted(h.text) for h in pill_hits)
-            ):
-                self._last_rejected_sig = sig
-                self._last_rejected_at = now
-                return None
-            if combined_label and self.is_whitelisted(combined_label):
-                self.reset_cache()
-                return PickupHit("ocr", combined_label)
-            self._last_rejected_sig = sig
-            self._last_rejected_at = now
-        return None
+def _match_bgr(crop: Frame, tpl: Frame) -> tuple[float, float, int, int]:
+    if crop.shape[0] < tpl.shape[0] or crop.shape[1] < tpl.shape[1]:
+        return (0.0, 0.0, 0, 0)
+    cc_map = cv2.matchTemplate(crop, tpl, cv2.TM_CCOEFF_NORMED)
+    _, cc_val, _, cc_loc = cv2.minMaxLoc(cc_map)
+    lx, ly = int(cc_loc[0]), int(cc_loc[1])
+    patch = crop[ly : ly + tpl.shape[0], lx : lx + tpl.shape[1]]
+    sq_val = float(cv2.matchTemplate(patch, tpl, cv2.TM_SQDIFF_NORMED)[0, 0])
+    return (1.0 - sq_val, float(cc_val), lx, ly)
 
 
 @dataclass(frozen=True)
@@ -599,16 +222,18 @@ class DialogueDetector:
         image_root: Path = RESOURCE / "image" / "dialogue",
         *,
         vertical_scale_fn: Callable[[], float] | None = None,
+        horizontal_scale_fn: Callable[[], float] | None = None,
     ):
         self._image_root = image_root
         self._vertical_scale_fn = vertical_scale_fn
+        self._horizontal_scale_fn = horizontal_scale_fn
         self._quote_template: tuple[str, Frame, Frame] | None = None
         self._arrow_templates: list[tuple[str, Frame, Frame]] = []
         self._dots_templates: list[tuple[str, Frame, Frame]] = []
         self._interact_f_template: Frame | None = None
         self._scaled_interact_f: dict[float, Frame] = {}
         self._scaled_templates: dict[
-            float,
+            tuple[float, float],
             tuple[
                 tuple[str, Frame, Frame] | None,
                 list[tuple[str, Frame, Frame]],
@@ -654,24 +279,40 @@ class DialogueDetector:
         v = max(0.5, min(1.5, float(vertical_scale)))
         return 1.0 if abs(v - 1.0) < 1e-4 else round(v, 4)
 
+    def _resolve_horizontal_scale(self, horizontal_scale: float | None = None) -> float:
+        if horizontal_scale is None:
+            scale_fn = self._horizontal_scale_fn
+            try:
+                value = float(scale_fn()) if scale_fn is not None else 1.0
+            except Exception:
+                return 1.0
+        else:
+            try:
+                value = float(horizontal_scale)
+            except Exception:
+                return 1.0
+        return value if 0.2 <= value <= 1.0 else 1.0
+
     @staticmethod
     def _scale_template_vertical(
         item: tuple[str, Frame, Frame],
         vertical_scale: float,
+        horizontal_scale: float = 1.0,
     ) -> tuple[str, Frame, Frame]:
         name, bgr, alpha = item
-        if abs(vertical_scale - 1.0) < 1e-6:
+        if abs(vertical_scale - 1.0) < 1e-6 and abs(horizontal_scale - 1.0) < 1e-6:
             return item
         th, tw = bgr.shape[:2]
         sh = max(2, int(round(th * vertical_scale)))
-        if sh == th:
+        sw = max(2, int(round(tw * horizontal_scale)))
+        if sh == th and sw == tw:
             return item
-        interp = cv2.INTER_AREA if sh < th else cv2.INTER_LINEAR
-        # Premultiply BGR by alpha before vertical resizing so unmasked transparent border
+        interp = cv2.INTER_AREA if (sh < th or sw < tw) else cv2.INTER_LINEAR
+        # Premultiply BGR by alpha before resizing so unmasked transparent border
         # pixels cannot bleed into edge weights of subtle watermarks like `bubble_quote.png`.
         af = (alpha.astype(np.float32) / 255.0)[:, :, None]
-        premul = cv2.resize(bgr.astype(np.float32) * af, (tw, sh), interpolation=interp)
-        ra_f = cv2.resize(af[:, :, 0], (tw, sh), interpolation=interp)
+        premul = cv2.resize(bgr.astype(np.float32) * af, (sw, sh), interpolation=interp)
+        ra_f = cv2.resize(af[:, :, 0], (sw, sh), interpolation=interp)
         safe_a = np.where(ra_f > 1e-4, ra_f, 1.0)[:, :, None]
         sbgr = np.clip(np.round(premul / safe_a), 0, 255).astype(np.uint8)
         salpha = np.where(ra_f >= 0.75, 255, 0).astype(np.uint8)
@@ -682,28 +323,38 @@ class DialogueDetector:
     def _templates_for_scale(
         self,
         vertical_scale: float,
+        *,
+        horizontal_scale: float | None = None,
     ) -> tuple[
         tuple[str, Frame, Frame] | None,
         list[tuple[str, Frame, Frame]],
         list[tuple[str, Frame, Frame]],
     ]:
-        if abs(vertical_scale - 1.0) < 1e-6:
+        h_scale = self._resolve_horizontal_scale(horizontal_scale)
+        if abs(vertical_scale - 1.0) < 1e-6 and abs(h_scale - 1.0) < 1e-6:
             return (self._quote_template, self._arrow_templates, self._dots_templates)
+        key = (vertical_scale, round(h_scale, 4))
         cache = self._scaled_templates
-        cached = cache.get(vertical_scale)
+        cached = cache.get(key)
         if cached is not None:
             return cached
         quote = (
-            self._scale_template_vertical(self._quote_template, vertical_scale)
+            self._scale_template_vertical(self._quote_template, vertical_scale, h_scale)
             if self._quote_template is not None
             else None
         )
-        arrows = [self._scale_template_vertical(item, vertical_scale) for item in self._arrow_templates]
-        dots = [self._scale_template_vertical(item, vertical_scale) for item in self._dots_templates]
+        arrows = [
+            self._scale_template_vertical(item, vertical_scale, h_scale)
+            for item in self._arrow_templates
+        ]
+        dots = [
+            self._scale_template_vertical(item, vertical_scale, h_scale)
+            for item in self._dots_templates
+        ]
         scaled = (quote, arrows, dots)
         if len(cache) >= 8:
             cache.clear()
-        cache[vertical_scale] = scaled
+        cache[key] = scaled
         return scaled
 
     @property
@@ -726,8 +377,9 @@ class DialogueDetector:
         frame: Frame,
         *,
         vertical_scale: float = 1.0,
+        horizontal_scale: float | None = None,
     ) -> tuple[float, float] | None:
-        quote_tpl, _, _ = self._templates_for_scale(vertical_scale)
+        quote_tpl, _, _ = self._templates_for_scale(vertical_scale, horizontal_scale=horizontal_scale)
         if quote_tpl is None:
             return None
         qx, qy, qw, qh = scale_bottom_anchored_roi(QUOTE_ROI, vertical_scale, pad_y=4)
@@ -765,6 +417,7 @@ class DialogueDetector:
         *,
         min_h: int,
         max_h: int,
+        min_w: int = 85,
         min_row_px: int = 32,
     ) -> list[tuple[int, int, int, int]]:
         """Extract capsule bounding boxes from a flat UI-color mask, splitting thin 3D-scenery bridges."""
@@ -772,7 +425,7 @@ class DialogueDetector:
         boxes: list[tuple[int, int, int, int]] = []
         for i in range(1, count):
             x, y, w, h, area = stats[i]
-            if w < 85:
+            if w < min_w:
                 continue
             if min_h <= h <= max_h and area / float(w * h) >= 0.50:
                 boxes.append((int(x), int(y), int(w), int(h)))
@@ -790,7 +443,7 @@ class DialogueDetector:
                 sub_count, _, sub_stats, _ = cv2.connectedComponentsWithStats(pruned)
                 for j in range(1, sub_count):
                     sx, sy, sw, sh, sarea = sub_stats[j]
-                    if sw >= 85 and min_h <= sh <= max_h and sarea / float(sw * sh) >= 0.50:
+                    if sw >= min_w and min_h <= sh <= max_h and sarea / float(sw * sh) >= 0.50:
                         boxes.append((int(x + sx), int(y + sy), int(sw), int(sh)))
         return boxes
 
@@ -800,6 +453,7 @@ class DialogueDetector:
         frame: Frame,
         *,
         vertical_scale: float = 1.0,
+        horizontal_scale: float = 1.0,
     ) -> list[tuple[int, int, int, int]]:
         """Detect right-side dialogue choice capsules (golden quest pills & charcoal normal pills).
 
@@ -807,19 +461,26 @@ class DialogueDetector:
         ahead of charcoal normal pills (solid BGR ~ [42, 46, 53] with white text).
         """
         cx, cy, cw, ch = CHOICE_ROI
+        h_scale = min(1.0, max(0.4, float(horizontal_scale)))
+        if h_scale < 0.999:
+            left = min(cx, panel_x(cx, h_scale))
+            right = max(cx + cw, panel_x(cx + cw, h_scale))
+            cx, cw = left, right - left
         roi = frame[cy : cy + ch, cx : cx + cw]
         b = roi[:, :, 0].astype(np.int16)
         g = roi[:, :, 1].astype(np.int16)
         r = roi[:, :, 2].astype(np.int16)
         min_h = max(20, int(round(30 * vertical_scale)))
         max_h = max(min_h + 10, int(round(96 * vertical_scale)))
+        min_w = max(50, int(round(85 * h_scale)))
+        min_row_px = max(20, int(round(32 * h_scale)))
         found: list[tuple[int, int, int, int, int]] = []
 
         # 1. Golden quest / task completion pills (e.g. "家具做好了！", "关于友邻服饰。").
         # Tight tolerance (±4 around flat UI fill [106, 211, 244]) keeps the capsule cleanly
         # separated from shaded yellow 3D scenery (like cottage doors) behind it.
         gold = ((np.abs(b - 106) <= 4) & (np.abs(g - 211) <= 4) & (np.abs(r - 244) <= 4)).astype(np.uint8)
-        for x, y, w, h in cls._extract_pill_boxes(gold, min_h=min_h, max_h=max_h):
+        for x, y, w, h in cls._extract_pill_boxes(gold, min_h=min_h, max_h=max_h, min_w=min_w, min_row_px=min_row_px):
             patch = roi[y : y + h, x : x + w]
             dark = (patch[:, :, 0] < 120) & (patch[:, :, 1] < 120) & (patch[:, :, 2] < 130)
             if float(dark.mean()) >= 0.015:
@@ -829,7 +490,7 @@ class DialogueDetector:
         # Tight tolerance (±5 around flat UI fill [42, 46, 53]) plus thin-bridge pruning keeps
         # stacked choice pills cleanly separated from dark shaded 3D interiors (e.g. Glen's shop).
         charcoal = ((np.abs(b - 42) <= 5) & (np.abs(g - 46) <= 5) & (np.abs(r - 53) <= 5)).astype(np.uint8)
-        for x, y, w, h in cls._extract_pill_boxes(charcoal, min_h=min_h, max_h=max_h):
+        for x, y, w, h in cls._extract_pill_boxes(charcoal, min_h=min_h, max_h=max_h, min_w=min_w, min_row_px=min_row_px):
             patch = roi[y : y + h, x : x + w]
             white = (patch[:, :, 0] > 190) & (patch[:, :, 1] > 190) & (patch[:, :, 2] > 190)
             if float(white.mean()) >= 0.015:
@@ -838,7 +499,13 @@ class DialogueDetector:
         found.sort(key=lambda item: (item[0], item[2]))
         return [(x, y, w, h) for _, x, y, w, h in found]
 
-    def _has_waiting_dots(self, frame: Frame, *, vertical_scale: float = 1.0) -> bool:
+    def _has_waiting_dots(
+        self,
+        frame: Frame,
+        *,
+        vertical_scale: float = 1.0,
+        horizontal_scale: float | None = None,
+    ) -> bool:
         """Detect the 3-dot waiting wave (`○ ○ ○`) that cannot be sped up with F.
 
         Uses both animation-invariant blob geometry (3 aligned dots inside the
@@ -866,7 +533,7 @@ class DialogueDetector:
 
         dx, dy, dw, dh = scale_bottom_anchored_roi(DOTS_ROI, vertical_scale, pad_y=4)
         dots_crop = frame[dy : dy + dh, dx : dx + dw]
-        _, _, dots_templates = self._templates_for_scale(vertical_scale)
+        _, _, dots_templates = self._templates_for_scale(vertical_scale, horizontal_scale=horizontal_scale)
         for _, bgr, alpha in dots_templates:
             sq, cc = self._match_masked(dots_crop, bgr, alpha)
             if sq >= DOTS_SQ_THRESHOLD and cc >= DOTS_CC_THRESHOLD:
@@ -913,7 +580,7 @@ class DialogueDetector:
         fx, fy, fw, fh = DIALOGUE_INTERACT_F_ROI
         crop = frame[fy : fy + fh, fx : fx + fw]
         for tpl in candidates:
-            sq, cc, _, _ = PickupDetector._match_bgr(crop, tpl)
+            sq, cc, _, _ = _match_bgr(crop, tpl)
             if cc >= INTERACT_F_CC_THRESHOLD and sq >= DIALOGUE_INTERACT_F_SQ_THRESHOLD:
                 return True
         return False
@@ -942,25 +609,41 @@ class DialogueDetector:
         v_scale = self._resolve_vertical_scale(vertical_scale)
         return self._has_interact_f_prompt(frame, vertical_scale=v_scale)
 
+    def find_choice_pills(
+        self,
+        frame: Frame | None,
+        *,
+        vertical_scale: float | None = None,
+        horizontal_scale: float | None = None,
+    ) -> list[tuple[int, int, int, int]]:
+        """Public wrapper for right-side capsule detection with active display scaling applied."""
+        if frame is None or frame.ndim != 3 or frame.shape[0] < 720 or frame.shape[1] < 1280:
+            return []
+        v_scale = self._resolve_vertical_scale(vertical_scale)
+        h_scale = self._resolve_horizontal_scale(horizontal_scale)
+        return self._find_choice_pills(frame, vertical_scale=v_scale, horizontal_scale=h_scale)
+
     def detect(
         self,
         frame: Frame,
         *,
         include_waiting: bool = False,
         vertical_scale: float | None = None,
+        horizontal_scale: float | None = None,
     ) -> DialogueHit | None:
         if frame.ndim != 3 or frame.shape[0] < 720 or frame.shape[1] < 1280:
             return None
         v_scale = self._resolve_vertical_scale(vertical_scale)
+        h_scale = self._resolve_horizontal_scale(horizontal_scale)
         if not self._has_cream_bubble_body(frame, vertical_scale=v_scale):
             return None
-        quote_scores = self._match_bubble_quote(frame, vertical_scale=v_scale)
+        quote_scores = self._match_bubble_quote(frame, vertical_scale=v_scale, horizontal_scale=h_scale)
         if self._quote_template is not None and quote_scores is None:
             return None
         if self._has_interact_f_prompt(frame, vertical_scale=v_scale):
             return None
         # Return choice pills first so Exploration can click or pause per user setting.
-        pills = self._find_choice_pills(frame, vertical_scale=v_scale)
+        pills = self._find_choice_pills(frame, vertical_scale=v_scale, horizontal_scale=h_scale)
         if pills:
             return DialogueHit(
                 "choice",
@@ -972,14 +655,14 @@ class DialogueDetector:
                 choice_boxes=tuple(pills),
             )
         # Pause cleanly on the 3-dot waiting indicator (`○ ○ ○`).
-        if self._has_waiting_dots(frame, vertical_scale=v_scale):
+        if self._has_waiting_dots(frame, vertical_scale=v_scale, horizontal_scale=h_scale):
             if include_waiting:
                 return DialogueHit("waiting", "continue_dots.png", 1.0, 1.0)
             return None
 
         ax, ay, aw, ah = scale_bottom_anchored_roi(ARROW_ROI, v_scale, pad_y=4)
         arrow_crop = frame[ay : ay + ah, ax : ax + aw]
-        _, arrow_templates, _ = self._templates_for_scale(v_scale)
+        _, arrow_templates, _ = self._templates_for_scale(v_scale, horizontal_scale=h_scale)
         best_arrow: DialogueHit | None = None
         for name, bgr, alpha in arrow_templates:
             sq, cc = self._match_masked(arrow_crop, bgr, alpha)
@@ -1020,8 +703,6 @@ class Exploration(Runtime):
     DIALOGUE_ACTIVE_INTERVAL = 0.05
     DIALOGUE_ACTIVE_BG_INTERVAL = 0.10
     DIALOGUE_BURST_GRACE = 0.35
-    PICKUP_INTERVAL = 0.20
-    PICKUP_COOLDOWN = 0.24
     FISHING_INTERVAL = 0.10
     FISHING_COOLDOWN = 0.80
     AUTO_EAT_INTERVAL = 0.60
@@ -1035,32 +716,8 @@ class Exploration(Runtime):
     AUTO_JUMP_COOLDOWN = 0.55
     AUTO_SPRINT_INTERVAL = 0.20
     AUTO_SPRINT_COOLDOWN = 1.80
-    AUTO_CATCH_INTERVAL = 0.10
-    AUTO_CATCH_COOLDOWN = 0.75
-    AUTO_BUG_INTERVAL = 0.10
-    AUTO_BUG_COOLDOWN = 0.75
-    RHYTHM_INTERVAL = 0.10
-    RHYTHM_COOLDOWN = 2.0
-    COOKING_INTERVAL = 0.20
-    COOKING_MENU_INTERVAL = 0.10
-    COOKING_ARMED_INTERVAL = 0.05
-    COOKING_COOLDOWN = 0.40
-    COOKING_SKIP_COOLDOWN = 0.18
-    COOKING_STAGE2_COOLDOWN = 0.10
-    COOKING_STAGE2_BG_COOLDOWN = 0.25
-    COOKING_MENU_ARM_WINDOW = 8.0
-    COOKING_POST_SKIP_WINDOW = 10.0
-    CRAFTING_INTERVAL = 0.20
-    CRAFTING_MENU_INTERVAL = 0.10
-    CRAFTING_ARMED_INTERVAL = 0.08
-    CRAFTING_COOLDOWN = 0.40
-    CRAFTING_SKIP_COOLDOWN = 0.18
-    CRAFTING_MENU_ARM_WINDOW = 10.0
-    CRAFTING_POST_SKIP_WINDOW = 8.0
     FOOTPRINTS_INTERVAL = 0.60
     FOOTPRINTS_COOLDOWN = 1.60
-    ENCYCLOPEDIA_INTERVAL = 0.60
-    ENCYCLOPEDIA_COOLDOWN = 1.60
     HARVEST_STATS_INTERVAL = 0.25
     HARVEST_STATS_COOLDOWN = 0.25
     TYPING_COOLDOWN = 0.12
@@ -1068,29 +725,18 @@ class Exploration(Runtime):
     CHOICE_COOLDOWN = 0.16
     SAME_TEARDROP_RETRY_GUARD = 0.45
     SAME_CHOICE_RETRY_GUARD = 0.48
-    PICKUP_MODES = ("tap", "hold", "step_forward")
-    PICKUP_MODE_LABELS = {
-        "tap": "点按拾取",
-        "hold": "长按拾取",
-        "step_forward": "向前一步拾取",
-    }
-    PICKUP_HOLD_SECONDS = 0.65
-    PICKUP_STEP_FORWARD_SECONDS = 0.22
-    PICKUP_STEP_SETTLE_SECONDS = 0.06
 
     def __init__(self, context):
         super().__init__(context)
-        self._detector = DialogueDetector(vertical_scale_fn=lambda: self.capture_vertical_scale)
-        self._pickup = PickupDetector()
+        self._detector = DialogueDetector(
+            vertical_scale_fn=lambda: self.capture_vertical_scale,
+            horizontal_scale_fn=lambda: self.capture_horizontal_scale,
+        )
         self._fishing_vision: FishingVision | None = None
         self._food_vision: FoodVision | None = None
-        self._tongs_vision: TongsVision | None = None
-        self._bug_vision: BugNetVision | None = None
-        self._rhythm_vision: RhythmVision | None = None
-        self._cooking_vision: CookingVision | None = None
-        self._crafting_vision: CraftingVision | None = None
         self._collection_vision: CollectionAssistVision | None = None
         self._tool_tab_tpl: Frame | None = None
+        self._scaled_tool_tab_tpl: dict[float, Frame] = {}
         self._last_frame_size_error: str | None = None
         self._coastal_reticle_checked: bool = False
         self._coastal_reticle_vision: CoastalVision | None = None
@@ -1389,6 +1035,20 @@ class Exploration(Runtime):
             self._tool_tab_tpl = np.ascontiguousarray(raw)
         return self._tool_tab_tpl
 
+    def _scaled_tool_tab_template(self, scale: float) -> Frame | None:
+        """Cache the horizontally squeezed fallback Tab template per capture scale."""
+        tpl = self._tool_tab_tpl
+        if tpl is None:
+            return None
+        key = round(min(1.0, max(0.4, float(scale))), 3)
+        if key >= 0.999:
+            return tpl
+        cached = self._scaled_tool_tab_tpl.get(key)
+        if cached is None:
+            cached = np.ascontiguousarray(anisotropic_scale(tpl, scale_x=key))
+            self._scaled_tool_tab_tpl[key] = cached
+        return cached
+
     def _is_tab_hud_visible(self, frame: Frame) -> bool | None:
         """Fast (<0.08ms) check for whether the 3D idle HUD (`Tab` tool badge) is visible.
 
@@ -1398,12 +1058,16 @@ class Exploration(Runtime):
             return None
         if self._fishing_vision is not None and self._fishing_vision.tool_tab_ready:
             return self._fishing_vision.is_tool_visible(frame)
-        tpl = self._tool_tab_tpl
+        scale = self.capture_horizontal_scale
+        tpl = self._scaled_tool_tab_template(scale)
         if tpl is None:
             return None
-        from maapetit.agent.fishing_vision import TOOL_TAB_CC_THRESHOLD, TOOL_TAB_SQ_THRESHOLD, tool_tab_match_scores
+        from maapetit.agent.fishing_vision import (
+            TOOL_TAB_CC_THRESHOLD, TOOL_TAB_ROI, TOOL_TAB_SQ_THRESHOLD, tool_tab_match_scores,
+        )
+        from maapetit.agent.game_view import hud_roi
 
-        cc, sq = tool_tab_match_scores(frame, tpl)
+        cc, sq = tool_tab_match_scores(frame, tpl, roi=hud_roi(TOOL_TAB_ROI, scale))
         return cc >= TOOL_TAB_CC_THRESHOLD and sq >= TOOL_TAB_SQ_THRESHOLD
 
     def _is_auto_eat_hud_clear(self, frame: Frame, *, tab_visible: bool | None) -> bool:
@@ -1543,41 +1207,6 @@ class Exploration(Runtime):
             adapter.release_key(code, strict=True)
         return pressed
 
-    def _pickup_mode(self) -> str:
-        params = node_action_params(self.context, "MaaPetit_Assist_PickupFilter")
-        mode = str(params.get("mode", "tap")).strip().lower()
-        return mode if mode in self.PICKUP_MODES else "tap"
-
-    def _trigger_pickup(
-        self,
-        adapter: ForegroundInput,
-        foreground: bool,
-        mode: str = "tap",
-    ) -> bool:
-        # 3D world interact (`F`) requires foreground focus in 《星布谷地》.
-        if not foreground:
-            return False
-        binding = self.game_keys.get("interact")
-        if mode == "hold":
-            return self._hold_binding_interruptible(adapter, binding, self.PICKUP_HOLD_SECONDS)
-        if mode == "step_forward":
-            acted = self._hold_binding_interruptible(adapter, binding, self.PICKUP_HOLD_SECONDS)
-            if not acted or self.stopped or not adapter.foreground():
-                return acted
-            forward = self.game_keys.get("forward")
-            can_step_forward = (
-                is_any_key_down((forward.code,)) is False
-                if forward.kind == "key"
-                else True
-            )
-            if can_step_forward:
-                self._hold_binding_interruptible(adapter, forward, self.PICKUP_STEP_FORWARD_SECONDS)
-            if not self.stopped and adapter.foreground():
-                self._assist_pause(self.PICKUP_STEP_SETTLE_SECONDS)
-                if not self.stopped and adapter.foreground():
-                    self._hold_binding_interruptible(adapter, binding, self.PICKUP_HOLD_SECONDS)
-            return True
-        return self._tap_binding(adapter, binding)
 
     def _run_auto_reel(self, adapter: ForegroundInput, vision: FishingVision):
         """Reel a hooked fish with initial lift hold, red-line pulsing, and background support."""
@@ -1611,58 +1240,22 @@ class Exploration(Runtime):
             allow_background=not adapter.capture_requires_foreground,
         )
 
-    def _pickup_filter_config(self) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
-        params = node_action_params(self.context, "MaaPetit_Assist_PickupFilter")
-        allow_pick = bool(params.get("allow_pick", True))
-        allow_harvest = bool(params.get("allow_harvest", False))
-        if "allow_snowball" in params:
-            allow_snowball = bool(params.get("allow_snowball", False))
-        else:
-            # Backward compatibility for configs saved with legacy skip_snowball.
-            allow_snowball = not bool(params.get("skip_snowball", True))
-        allow_open = bool(params.get("allow_open", False))
-        exact_labels: list[str] = []
-        if allow_pick:
-            exact_labels.append(PICKUP_LABEL_PICK)
-        if allow_harvest:
-            exact_labels.append(PICKUP_LABEL_HARVEST)
-        if allow_snowball:
-            exact_labels.append(PICKUP_LABEL_SNOWBALL)
-        if allow_open:
-            exact_labels.append(PICKUP_LABEL_OPEN)
-        blacklist = parse_pickup_keywords(params.get("blacklist", ""))
-        extra_whitelist = parse_pickup_keywords(params.get("whitelist", ""))
-        return (tuple(exact_labels), blacklist, extra_whitelist)
 
     def run_assist(self) -> bool:
         dialogue_on = self._feature_enabled("MaaPetit_Assist_Dialogue", True)
-        pickup_on = self._feature_enabled("MaaPetit_Assist_Pickup", False)
         fishing_on = self._feature_enabled("MaaPetit_Assist_Fishing", False)
         auto_eat_on = self._feature_enabled("MaaPetit_Assist_AutoEat", False)
         auto_jump_on = self._feature_enabled("MaaPetit_Assist_AutoJump", False)
         auto_sprint_on = self._feature_enabled("MaaPetit_Assist_AutoSprint", False)
-        auto_catch_on = self._feature_enabled("MaaPetit_Assist_AutoCatch", False)
-        auto_bug_on = self._feature_enabled("MaaPetit_Assist_AutoBug", False)
-        rhythm_on = self._feature_enabled("MaaPetit_Assist_Rhythm", False)
-        cooking_on = self._feature_enabled("MaaPetit_Assist_Cooking", False)
-        crafting_on = self._feature_enabled("MaaPetit_Assist_Crafting", False)
         footprints_on = self._feature_enabled("MaaPetit_Assist_Footprints", False)
-        encyclopedia_on = self._feature_enabled("MaaPetit_Assist_Encyclopedia", False)
         harvest_stats_on = self._feature_enabled("MaaPetit_Assist_HarvestStats", True)
         if not any((
             dialogue_on,
-            pickup_on,
             fishing_on,
             auto_eat_on,
             auto_jump_on,
             auto_sprint_on,
-            auto_catch_on,
-            auto_bug_on,
-            rhythm_on,
-            cooking_on,
-            crafting_on,
             footprints_on,
-            encyclopedia_on,
             harvest_stats_on,
         )):
             self.log("未开启任何辅助功能，常驻助手已退出。")
@@ -1670,115 +1263,42 @@ class Exploration(Runtime):
         if dialogue_on and not self._detector.ready:
             self.log("缺少自动对话识别模板（resource/image/dialogue/），自动对话将跳过。")
             dialogue_on = False
-        pickup_mode = "tap"
-        if pickup_on:
-            if not self._pickup.ready:
-                self.log("缺少自动拾取识别模板（resource/image/exploration/），自动拾取将跳过。")
-                pickup_on = False
-            else:
-                pickup_mode = self._pickup_mode()
-                exact_labels, blacklist, extra_whitelist = self._pickup_filter_config()
-                self._pickup.configure_filter(
-                    exact_labels=exact_labels,
-                    blacklist=blacklist,
-                    extra_whitelist=extra_whitelist,
-                )
-                if not exact_labels and not extra_whitelist:
-                    self.log("自动拾取未启用任何子开关或自定义白名单，将跳过。")
-                    pickup_on = False
         if fishing_on:
             from maapetit.agent.fishing_vision import FishingVision
-            self._fishing_vision = FishingVision(fullscreen=self.display_profile == DisplayProfile.FULLSCREEN)
+            self._fishing_vision = FishingVision(
+                fullscreen=self.display_profile == DisplayProfile.FULLSCREEN,
+                horizontal_scale_fn=lambda: self.capture_horizontal_scale,
+            )
             if not self._fishing_vision.bite_ready:
                 self.log("缺少咬钩图标模板（resource/image/fishing/bite_icon.png），自动提竿将跳过。")
                 fishing_on = False
         if auto_eat_on:
-            from maapetit.agent.food_vision import FoodVision, VK_Z, dismiss_overeat_confirm
-            self._food_vision = FoodVision()
+            from maapetit.agent.food_vision import FoodBagBackoff, FoodBagGuard, FoodVision, dismiss_overeat_confirm, is_food_bag
+            self._food_vision = FoodVision(
+                horizontal_scale_fn=lambda: getattr(self, "capture_horizontal_scale", 1.0)
+            )
             if not self._food_vision.ready:
                 self.log("缺少食物状态识别模板（resource/image/exploration/food_*.png），自动吃食物将跳过。")
                 auto_eat_on = False
         else:
-            VK_Z = ord("Z")
             dismiss_overeat_confirm = None
         if auto_jump_on:
             from maapetit.agent.jump_vision import has_jump_prompt
         else:
             has_jump_prompt = None
-        extract_yellow_candidates = None
-        if auto_catch_on:
-            from maapetit.agent.tongs_vision import TongsVision, extract_yellow_catch_candidates
-            extract_yellow_candidates = extract_yellow_catch_candidates
-            self._tongs_vision = TongsVision()
-            if not self._tongs_vision.ready:
-                self.log("缺少赶海识别模板（resource/image/exploration/tongs_catch_icon.png），自动赶海将跳过。")
-                auto_catch_on = False
-        if auto_bug_on:
-            from maapetit.agent.tongs_vision import BugNetVision, extract_yellow_catch_candidates
-            extract_yellow_candidates = extract_yellow_catch_candidates
-            self._bug_vision = BugNetVision()
-            if not self._bug_vision.ready:
-                self.log("缺少捕虫识别模板（resource/image/exploration/bug_catch_icon.png），自动捕虫将跳过。")
-                auto_bug_on = False
-        if rhythm_on:
-            from maapetit.agent.rhythm_vision import RhythmVision, run_rhythm_session
-            self._rhythm_vision = RhythmVision(vertical_scale_fn=lambda: self.capture_vertical_scale)
-            if not self._rhythm_vision.ready:
-                self.log("缺少节奏挑战识别模板（resource/image/rhythm/），自动节奏挑战将跳过。")
-                rhythm_on = False
-        else:
-            run_rhythm_session = None
-        cook_ctrl = None
-        cook_continue_pt = (590, 660)
-        if cooking_on:
-            from maapetit.agent.cooking_vision import CookingSkipController, CookingVision, SAFE_CONTINUE_CLICK
-            cook_continue_pt = SAFE_CONTINUE_CLICK
-            self._cooking_vision = CookingVision()
-            if not self._cooking_vision.ready:
-                self.log("缺少辅助做菜识别模板（resource/image/exploration/cook_*.png），辅助做菜将跳过。")
-                cooking_on = False
-            else:
-                cook_ctrl = CookingSkipController(
-                    self._cooking_vision,
-                    require_menu_gate=True,
-                    cook_menu_arm_window=self.COOKING_MENU_ARM_WINDOW,
-                    post_skip_window=self.COOKING_POST_SKIP_WINDOW,
-                    skip_cooldown=self.COOKING_SKIP_COOLDOWN,
-                    stage2_cooldown=self.COOKING_STAGE2_COOLDOWN,
-                    stage2_bg_cooldown=self.COOKING_STAGE2_BG_COOLDOWN,
-                    reward_cooldown=self.COOKING_COOLDOWN,
-                )
-        craft_ctrl = None
-        if crafting_on:
-            from maapetit.agent.crafting_vision import CraftingSkipController, CraftingVision
-            self._crafting_vision = CraftingVision(skip_vision=self._cooking_vision)
-            if not self._crafting_vision.ready:
-                self.log("缺少辅助制作识别模板（resource/image/exploration/craft_*.png），辅助制作将跳过。")
-                crafting_on = False
-            else:
-                craft_ctrl = CraftingSkipController(
-                    self._crafting_vision,
-                    require_menu_gate=True,
-                    craft_menu_arm_window=self.CRAFTING_MENU_ARM_WINDOW,
-                    post_skip_window=self.CRAFTING_POST_SKIP_WINDOW,
-                    skip_cooldown=self.CRAFTING_SKIP_COOLDOWN,
-                    continue_cooldown=self.CRAFTING_COOLDOWN,
-                )
         claim_helpers = None
-        if footprints_on or encyclopedia_on:
+        if footprints_on:
             from maapetit.agent import claim_assist as claim_helpers
-            self._collection_vision = claim_helpers.CollectionAssistVision()
+            self._collection_vision = claim_helpers.CollectionAssistVision(
+                horizontal_scale_fn=lambda: self.capture_horizontal_scale
+            )
             if not self._collection_vision.ready:
                 self.log("缺少橙色礼物角标模板（resource/image/ui/gift_badge.png），足迹手册/万象收藏自动领取将跳过。")
                 footprints_on = False
-                encyclopedia_on = False
         if (
             dialogue_on
             or auto_eat_on
-            or cooking_on
-            or crafting_on
             or footprints_on
-            or encyclopedia_on
             or harvest_stats_on
         ) and not fishing_on:
             self._load_tool_tab_template()
@@ -1790,18 +1310,11 @@ class Exploration(Runtime):
         )
         if not any((
             dialogue_on,
-            pickup_on,
             fishing_on,
             auto_eat_on,
             auto_jump_on,
             auto_sprint_on,
-            auto_catch_on,
-            auto_bug_on,
-            rhythm_on,
-            cooking_on,
-            crafting_on,
             footprints_on,
-            encyclopedia_on,
             harvest_stats_on,
         )):
             return False
@@ -1835,23 +1348,6 @@ class Exploration(Runtime):
                         preview += "…"
                     choice_notes.append(f"自定义排除：{preview}")
             enabled_desc.append(f"自动对话（推进键 {key_hint}，{'，'.join(choice_notes)}）")
-        if pickup_on:
-            filter_notes: list[str] = [self.PICKUP_MODE_LABELS.get(pickup_mode, pickup_mode)]
-            if self._pickup.exact_labels:
-                filter_notes.append(f"[F] {'/'.join(self._pickup.exact_labels)}")
-            else:
-                filter_notes.append("仅自定义白名单")
-            if self._pickup.blacklist:
-                preview = "/".join(self._pickup.blacklist[:3])
-                if len(self._pickup.blacklist) > 3:
-                    preview += "…"
-                filter_notes.append(f"排除：{preview}")
-            if self._pickup.extra_whitelist:
-                preview = "/".join(self._pickup.extra_whitelist[:3])
-                if len(self._pickup.extra_whitelist) > 3:
-                    preview += "…"
-                filter_notes.append(f"补充：{preview}")
-            enabled_desc.append(f"自动拾取（{'，'.join(filter_notes)}）")
         if fishing_on:
             bg_note = "，支持后台收线" if not adapter.capture_requires_foreground else ""
             enabled_desc.append(f"自动提竿（咬钩自动收线 + 红线点按防断线{bg_note}）")
@@ -1861,22 +1357,10 @@ class Exploration(Runtime):
             enabled_desc.append("自动跳跃（右侧黄色跳跃提示出现时自动按空格）")
         if auto_sprint_on:
             enabled_desc.append("自动疾跑（前台移动时识别右下角跑步图标并按 Shift）")
-        if auto_catch_on:
-            enabled_desc.append("自动赶海（出现黄色赶海捕捉提示时自动按左键）")
-        if auto_bug_on:
-            enabled_desc.append("自动捕虫（出现黄色蝴蝶捕捉提示时自动按左键）")
-        if rhythm_on:
-            enabled_desc.append("自动节奏挑战（阿莱舞台对局中纯视觉识别动作并按节拍按键）")
-        if cooking_on:
-            enabled_desc.append("辅助做菜（过场按 Esc 跳过，展示与获得物品页点击安全空白处并自动归位鼠标，防误按 Esc 退界面）")
-        if crafting_on:
-            enabled_desc.append("辅助制作（识别手工制作页后按 Esc 跳过制作动画并点击「继续制作」回到列表，不误伤其他过场）")
         if footprints_on:
             enabled_desc.append("足迹手册自动领取（打开足迹手册时自动领取常驻与每日绕圈奖励）")
-        if encyclopedia_on:
-            enabled_desc.append("万象收藏自动领取（打开万象收藏或子页时自动领取橙色礼物角标奖励）")
         if harvest_stats_on:
-            enabled_desc.append("常驻收获统计（被动记录钓鱼 / 赶海 / 捕虫与焕彩）")
+            enabled_desc.append("常驻鱼获统计（被动记录钓鱼及焕彩鱼获）")
         self.log(f"常驻辅助已启动：{'、'.join(enabled_desc)}。")
 
         session = active_session()
@@ -1886,9 +1370,6 @@ class Exploration(Runtime):
         if dialogue_on:
             intervals["dialogue"] = self.FOREGROUND_INTERVAL
             cooldowns["dialogue"] = self.TEARDROP_COOLDOWN
-        if pickup_on:
-            intervals["pickup"] = self.PICKUP_INTERVAL
-            cooldowns["pickup"] = self.PICKUP_COOLDOWN
         if fishing_on:
             intervals["fishing"] = self.FISHING_INTERVAL
             cooldowns["fishing"] = self.FISHING_COOLDOWN
@@ -1901,27 +1382,9 @@ class Exploration(Runtime):
         if auto_sprint_on:
             intervals["auto_sprint"] = self.AUTO_SPRINT_INTERVAL
             cooldowns["auto_sprint"] = self.AUTO_SPRINT_COOLDOWN
-        if auto_catch_on:
-            intervals["auto_catch"] = self.AUTO_CATCH_INTERVAL
-            cooldowns["auto_catch"] = self.AUTO_CATCH_COOLDOWN
-        if auto_bug_on:
-            intervals["auto_bug"] = self.AUTO_BUG_INTERVAL
-            cooldowns["auto_bug"] = self.AUTO_BUG_COOLDOWN
-        if rhythm_on:
-            intervals["rhythm"] = self.RHYTHM_INTERVAL
-            cooldowns["rhythm"] = self.RHYTHM_COOLDOWN
-        if cooking_on:
-            intervals["cooking"] = self.COOKING_INTERVAL
-            cooldowns["cooking"] = self.COOKING_COOLDOWN
-        if crafting_on:
-            intervals["crafting"] = self.CRAFTING_INTERVAL
-            cooldowns["crafting"] = self.CRAFTING_COOLDOWN
         if footprints_on:
             intervals["footprints"] = self.FOOTPRINTS_INTERVAL
             cooldowns["footprints"] = self.FOOTPRINTS_COOLDOWN
-        if encyclopedia_on:
-            intervals["encyclopedia"] = self.ENCYCLOPEDIA_INTERVAL
-            cooldowns["encyclopedia"] = self.ENCYCLOPEDIA_COOLDOWN
         if harvest_stats_on:
             intervals["harvest_stats"] = self.HARVEST_STATS_INTERVAL
             cooldowns["harvest_stats"] = self.HARVEST_STATS_COOLDOWN
@@ -1929,26 +1392,23 @@ class Exploration(Runtime):
 
         advances = 0
         choice_blocks = 0
-        pickups = 0
         reels = 0
         harvest_last_passive_sig: _BubbleTextSig | None = None
         eats = 0
         jumps = 0
         sprints = 0
-        catches = 0
-        bugs = 0
-        rhythm_runs = 0
-        cooking_clicks = 0
-        crafting_clicks = 0
         footprints_claims = 0
-        encyclopedia_claims = 0
         assist_started = wall_time.monotonic()
         eat_stall_streak = 0
         last_eat_at = 0.0
         eat_confirmed_at = 0.0
         eat_pending_verify = False
         eat_started_from_zero = False
+        eat_toast_consumed = False
         eat_retry_armed = False
+        bag_guard = FoodBagGuard() if auto_eat_on else None
+        bag_backoff = FoodBagBackoff() if auto_eat_on else None
+        recovered_polls = 0
         eat_cooldown_until = 0.0
         last_dialogue_seen_at = 0.0
         dialogue_burst_active = False
@@ -1964,25 +1424,24 @@ class Exploration(Runtime):
         bg_use_click_fallback = False
         fp_reject_sig: I16Array | None = None
         fp_stalled_sig: I16Array | None = None
-        enc_reject_sig: I16Array | None = None
-        enc_stalled_sig: I16Array | None = None
-        bg_capable_names = frozenset({"dialogue", "fishing", "rhythm", "cooking", "crafting"})
+        bg_capable_names = frozenset({"dialogue", "fishing"})
         choice_cache = _ChoiceMenuCache()
 
         def _reset_choice_cache() -> None:
             choice_cache.reset()
 
         def _loop() -> bool:
-            nonlocal advances, choice_blocks, pickups, reels, eats, jumps, sprints, catches, bugs, rhythm_runs, cooking_clicks, crafting_clicks
+            nonlocal advances, choice_blocks, reels, eats, jumps, sprints
+
             nonlocal harvest_last_passive_sig
-            nonlocal footprints_claims, encyclopedia_claims
+            nonlocal footprints_claims
             nonlocal eat_stall_streak, eat_pending_verify, eat_started_from_zero, eat_retry_armed
             nonlocal last_eat_at, eat_confirmed_at, eat_cooldown_until, last_dialogue_seen_at
             nonlocal dialogue_burst_active, dialogue_miss_since, dialogue_exit_latched
             nonlocal last_teardrop_sig, last_teardrop_at, typing_acted_sig
             nonlocal last_choice_sig, last_choice_at
             nonlocal bg_key_stall_count, bg_key_last_sig, bg_use_click_fallback
-            nonlocal fp_reject_sig, fp_stalled_sig, enc_reject_sig, enc_stalled_sig
+            nonlocal fp_reject_sig, fp_stalled_sig
             while not self.stopped:
                 if not adapter.window_alive():
                     raise GameWindowClosed("连接的游戏窗口已经关闭。")
@@ -1990,10 +1449,6 @@ class Exploration(Runtime):
                     dialogue_burst_active = False
                     dialogue_miss_since = None
                     dialogue_exit_latched = False
-                    if cook_ctrl is not None:
-                        cook_ctrl.reset()
-                    if craft_ctrl is not None:
-                        craft_ctrl.reset()
                     if not self._assist_pause(0.25):
                         break
                     continue
@@ -2010,8 +1465,6 @@ class Exploration(Runtime):
                         can_bg_capture=can_bg_capture,
                         burst_active=dialogue_burst_active,
                     )
-                if pickup_on:
-                    schedule.intervals["pickup"] = self.PICKUP_INTERVAL if foreground else 1.00
                 if fishing_on:
                     schedule.intervals["fishing"] = (
                         self.FISHING_INTERVAL if foreground else (0.40 if can_bg_capture else 1.00)
@@ -2022,38 +1475,8 @@ class Exploration(Runtime):
                     schedule.intervals["auto_jump"] = self.AUTO_JUMP_INTERVAL if foreground else 1.00
                 if auto_sprint_on:
                     schedule.intervals["auto_sprint"] = self.AUTO_SPRINT_INTERVAL if foreground else 1.00
-                if auto_catch_on:
-                    schedule.intervals["auto_catch"] = self.AUTO_CATCH_INTERVAL if foreground else 1.00
-                if auto_bug_on:
-                    schedule.intervals["auto_bug"] = self.AUTO_BUG_INTERVAL if foreground else 1.00
-                if rhythm_on:
-                    schedule.intervals["rhythm"] = (
-                        self.RHYTHM_INTERVAL if foreground else (0.40 if can_bg_capture else 1.00)
-                    )
-                if cooking_on:
-                    if cook_ctrl is not None and cook_ctrl.active:
-                        cook_fg_interval = self.COOKING_ARMED_INTERVAL
-                    elif cook_ctrl is not None and cook_ctrl.is_menu_armed(now):
-                        cook_fg_interval = self.COOKING_MENU_INTERVAL
-                    else:
-                        cook_fg_interval = self.COOKING_INTERVAL
-                    schedule.intervals["cooking"] = (
-                        cook_fg_interval if foreground else (0.50 if can_bg_capture else 1.00)
-                    )
-                if crafting_on:
-                    if craft_ctrl is not None and craft_ctrl.active:
-                        craft_fg_interval = self.CRAFTING_ARMED_INTERVAL
-                    elif craft_ctrl is not None and craft_ctrl.is_menu_armed(now):
-                        craft_fg_interval = self.CRAFTING_MENU_INTERVAL
-                    else:
-                        craft_fg_interval = self.CRAFTING_INTERVAL
-                    schedule.intervals["crafting"] = (
-                        craft_fg_interval if foreground else (0.50 if can_bg_capture else 1.00)
-                    )
                 if footprints_on:
                     schedule.intervals["footprints"] = self.FOOTPRINTS_INTERVAL if foreground else 1.00
-                if encyclopedia_on:
-                    schedule.intervals["encyclopedia"] = self.ENCYCLOPEDIA_INTERVAL if foreground else 1.00
                 if harvest_stats_on:
                     schedule.intervals["harvest_stats"] = self.HARVEST_STATS_INTERVAL if foreground else 1.00
 
@@ -2087,65 +1510,6 @@ class Exploration(Runtime):
                         lambda: self._is_tab_hud_visible(frame) if frame is not None else None
                     )
 
-                if "rhythm" in due and self._rhythm_vision is not None and run_rhythm_session is not None:
-                    rhythm_acted = False
-                    can_rhythm_now = adapter.foreground() or (
-                        not adapter.capture_requires_foreground and adapter.capturable()
-                    )
-                    if frame is not None and can_rhythm_now and not self.stopped:
-                        b_hit = self._rhythm_vision.detect_banner(frame)
-                        if b_hit is not None:
-                            rhythm_acted = True
-                            rhythm_runs += 1
-                            # Log locally without blocking RPC so Round 1's t_listen stays exact.
-                            self.log(
-                                f"检测到阿莱舞台「节奏挑战」（{b_hit.phase}），开始第 {rhythm_runs} 场自动接管。",
-                                detail=True,
-                            )
-                            rhythm_t0 = wall_time.monotonic()
-                            result = run_rhythm_session(
-                                adapter,
-                                self.controller,
-                                self._rhythm_vision,
-                                capture_frame=self._capture_assist,
-                                sleep_fn=self._assist_pause,
-                                is_stopped=lambda: self.stopped,
-                                now_fn=wall_time.monotonic,
-                                initial_phase=b_hit.phase,
-                                initial_frame=frame,
-                                initial_ts=frame_ts,
-                                log_fn=lambda msg: self.log(msg, detail=True),
-                            )
-                            rhythm_dur = round(max(0.0, wall_time.monotonic() - rhythm_t0), 1)
-                            try:
-                                from maapetit.agent.telemetry import emit_event, get_perf_summary
-
-                                perf = get_perf_summary()
-                                r_payload = {
-                                    "outcome": str(result.outcome),
-                                    "rounds": int(result.rounds),
-                                    "notes_played": int(result.notes_played),
-                                    "avg_bar_sec": round(float(result.avg_bar_sec), 3),
-                                    "duration_s": rhythm_dur,
-                                }
-                                if "capture_ms_p50" in perf:
-                                    r_payload["capture_ms_p50"] = perf["capture_ms_p50"]
-                                    r_payload["capture_ms_p95"] = perf["capture_ms_p95"]
-                                emit_event("rhythm_session", r_payload)
-                            except Exception:
-                                pass
-                            bar_note = f"，平均小节 {result.avg_bar_sec:.2f}s" if result.avg_bar_sec > 0 else ""
-                            self.log(
-                                f"自动节奏挑战第 {rhythm_runs} 场结束（状态：{result.outcome}，完成 {result.rounds} 轮，按键 {result.notes_played} 次{bar_note}）。"
-                            )
-                            now_r = wall_time.monotonic()
-                            dialogue_burst_active = False
-                            dialogue_miss_since = None
-                            dialogue_exit_latched = False
-                            for name in due:
-                                schedule.checked(name, now_r, acted=(name == "rhythm"))
-                            continue
-                    schedule.checked("rhythm", wall_time.monotonic(), acted=rhythm_acted)
 
                 if "dialogue" in due:
                     acted = False
@@ -2380,7 +1744,11 @@ class Exploration(Runtime):
                     if (
                         frame is not None
                         and not in_dialogue_guard
-                        and sprint_button_state(frame, vertical_scale=self.capture_vertical_scale) is False
+                        and sprint_button_state(
+                            frame,
+                            vertical_scale=self.capture_vertical_scale,
+                            horizontal_scale=self.capture_horizontal_scale,
+                        ) is False
                         and adapter.foreground()
                         and not self.stopped
                     ):
@@ -2414,8 +1782,9 @@ class Exploration(Runtime):
 
                 def _check_auto_eat(*, force_schedule_mark: bool = False) -> bool:
                     nonlocal eats, eat_stall_streak, eat_pending_verify, eat_started_from_zero, eat_retry_armed
-                    nonlocal last_eat_at, eat_confirmed_at, eat_cooldown_until
-                    if self._food_vision is None or frame_cache.eat_checked:
+                    nonlocal last_eat_at, eat_confirmed_at, eat_cooldown_until, bag_guard, eat_toast_consumed
+                    nonlocal recovered_polls
+                    if self._food_vision is None or bag_backoff is None or frame_cache.eat_checked:
                         return frame_cache.eat_blocks_stamina_tools
                     frame_cache.mark_eat_checked()
                     eat_acted = False
@@ -2428,6 +1797,38 @@ class Exploration(Runtime):
                     if in_eat_anim:
                         frame_cache.set_eat_blocked(True)
                     if frame is not None and adapter.foreground() and not self.stopped:
+                        # 仅本轮 Z 后接管背包。跨帧确认，不阻塞常驻其他功能。
+                        if eat_pending_verify and bag_guard is not None:
+                            age = now_e - last_eat_at
+                            visible = (
+                                0 <= age < (5.2 if bag_guard.presses else self.AUTO_EAT_GUARD)
+                                and not self._food_vision.is_hud_visible(frame)
+                                and is_food_bag(frame, self.capture_horizontal_scale)
+                            )
+                            if bag_guard.should_close(visible, now_e):
+                                if bag_guard.presses == 1:
+                                    eat_toast_consumed = False  # 确认误开背包，保留原有退避补按。
+                                    bag_backoff.record(self)
+                                    recovered_polls = 0
+                                eat_retry_armed = False
+                                closed = self._press_escape(adapter, foreground=True)
+                                self.log("自动吃食物误开背包，已发送 Esc。" if closed else "食物背包关闭按键发送失败。")
+                            if bag_guard.presses and not visible:
+                                ready = self._food_vision.is_hud_visible(frame) and self._is_auto_eat_hud_clear(
+                                    frame, tab_visible=_get_tab_visible()
+                                )
+                                if ready or age >= 5.2:
+                                    eat_pending_verify = False
+                                    eat_stall_streak += 1
+                                    delay = self.AUTO_EAT_RETRY_COOLDOWN if ready and bag_backoff.openings == 1 else self.AUTO_EAT_COOLDOWN
+                                    eat_cooldown_until = now_e + delay
+                                    if not ready:
+                                        self.log("食物背包关闭后未确认快捷栏恢复，停止本轮补按。")
+                            if visible or bag_guard.presses:
+                                schedule.cooldowns["auto_eat"] = bag_guard.POLL_S
+                                schedule.checked("auto_eat", now_e, acted=True)
+                                frame_cache.set_eat_blocked(True)
+                                return True
                         # The overeat prompt ("现在似乎还不是很饿，需要吃饭吗？" + 继续食用/取消)
                         # renders as a dialogue choice bubble, so `dialogue_active_now` is True
                         # while it is open. Check and cancel it BEFORE the `in_dialogue_guard`
@@ -2450,13 +1851,24 @@ class Exploration(Runtime):
                         elif not in_dialogue_guard:
                             hud_clear = self._is_auto_eat_hud_clear(frame, tab_visible=_get_tab_visible())
                             food_st = self._food_vision.inspect_resident(frame, hud_clear=hud_clear, now=now_e)
+                            # 背包关闭时快捷栏可能先于体力数字出现，不能用单帧非零解除保护。
+                            if bag_backoff.openings:
+                                recovered = hud_clear and food_st.hud_visible and not food_st.hunger_zero and not food_st.low_stamina_toast
+                                recovered_polls = recovered_polls + 1 if recovered else 0
+                                if recovered_polls >= 2:
+                                    bag_backoff.reset()
+                            # 同一条力气不足提示可能比进食动画更长。仅在可操作的 HUD 上
+                            # 确认提示消失后才接收下一条；零饥饿时视觉层会跳过提示检测。
+                            if hud_clear and food_st.hud_visible and not food_st.hunger_zero and not food_st.low_stamina_toast:
+                                eat_toast_consumed = False
+                            should_eat = food_st.should_eat and (food_st.hunger_zero or not eat_toast_consumed)
                             # Only a new rejection shortly after our own Z can bypass the cooldown.
                             # A lingering toast must not turn a retry into another immediate retry.
                             if now_e - last_eat_at >= self.AUTO_EAT_GUARD:
                                 eat_retry_armed = False
                             rejected = (
                                 hud_clear and food_st.hud_visible and food_st.food_configured
-                                and (food_st.should_eat or eat_retry_armed)
+                                and (should_eat or eat_retry_armed)
                                 and self._food_vision.eat_rejected(frame)
                             )
                             fast_retry = rejected and eat_retry_armed and now_e - last_eat_at >= 0.15
@@ -2492,18 +1904,21 @@ class Exploration(Runtime):
                                         and (now_e - eat_confirmed_at) < self.AUTO_EAT_GUARD
                                     )
                                     frame_cache.set_eat_blocked(in_eat_anim)
-                            if food_st.should_eat or fast_retry:
+                            if should_eat or fast_retry:
                                 # 使用工具（浇水/挥网/抛竿/做菜）或打开任意界面（Tab 隐藏/地图/来电）时
                                 # 直接跳过，既不盲按 Z 也不累加 eat_stall_streak 落入长冷却。
-                                if not hud_clear or eat_pending_verify:
+                                if not hud_clear or eat_pending_verify or bag_backoff.paused:
                                     pass
                                 elif fast_retry or now_e >= eat_cooldown_until:
-                                    eat_acted = bool(self.controller.post_click_key(VK_Z).wait().succeeded)
+                                    eat_acted = self._tap_food(self.game_keys.get("food").code)
                                     if eat_acted:
                                         eats += 1
                                         last_eat_at = wall_time.monotonic()
+                                        bag_guard = FoodBagGuard()
                                         eat_pending_verify = True
                                         eat_started_from_zero = food_st.hunger_zero
+                                        if food_st.low_stamina_toast:
+                                            eat_toast_consumed = True
                                         eat_retry_armed = not rejected
                                         eat_cooldown_until = last_eat_at + self.AUTO_EAT_RETRY_COOLDOWN
                                         schedule.cooldowns["auto_eat"] = (
@@ -2605,8 +2020,18 @@ class Exploration(Runtime):
                                     used_background=bool(result.used_background),
                                     now=wall_time.monotonic(),
                                 )
-                            elif result.outcome in ("timeout", "focus_lost"):
-                                harvest_coord.record_assist_fishing_timeout()
+                            else:
+                                uid_probe_frame = (
+                                    result.catch_toast_frames[0]
+                                    if result.catch_toast_frames
+                                    else (result.dialogue_frame if result.dialogue_frame is not None else frame)
+                                )
+                                harvest_coord.record_assist_fishing_uncaught_reel(
+                                    self,
+                                    probe_frame=uid_probe_frame,
+                                    used_background=bool(result.used_background),
+                                    timed_out=result.outcome in ("timeout", "focus_lost"),
+                                )
                             radiant_tag = "【焕彩】" if caught_radiant else ""
                             name_tag = f"{caught_name}{radiant_tag}，" if caught_name else (f"{radiant_tag}，" if radiant_tag else "")
                             bg_tag = "，后台收线" if result.used_background else ""
@@ -2646,34 +2071,17 @@ class Exploration(Runtime):
                                 pass
                     schedule.checked("harvest_stats", wall_time.monotonic(), acted=harvest_acted)
 
-                if "pickup" in due:
-                    pickup_acted = False
-                    # Guard: 3D interact (`F`) requires foreground, never during or right after a dialogue bubble.
-                    now_p = wall_time.monotonic()
-                    in_dialogue_guard = dialogue_active_now or (now_p - last_dialogue_seen_at) < 0.55
-                    if not in_dialogue_guard and frame is not None and adapter.foreground() and not self.stopped:
-                        # If dialogue_on is disabled, still double-check no dialogue bubble is open.
-                        if not dialogue_on and self._detector.ready and self._detector.detect(frame, include_waiting=True) is not None:
-                            last_dialogue_seen_at = now_p
-                        else:
-                            p_hit = self._pickup.detect(frame, runtime=self)
-                            if p_hit is not None and adapter.foreground() and not self.stopped:
-                                pickup_acted = self._trigger_pickup(adapter, True, mode=pickup_mode)
-                                if pickup_acted:
-                                    pickups += 1
-                                    if pickups == 1 or pickups % 20 == 0:
-                                        self.log(
-                                            f"自动拾取已触发 {pickups} 次（{p_hit.label} / {p_hit.kind}）。",
-                                            detail=True,
-                                        )
-                    schedule.checked("pickup", wall_time.monotonic(), acted=pickup_acted)
 
                 if "auto_jump" in due and has_jump_prompt is not None:
                     jump_acted = False
                     now_j = wall_time.monotonic()
                     in_dialogue_guard = dialogue_active_now or (now_j - last_dialogue_seen_at) < 0.55
                     if not in_dialogue_guard and frame is not None and adapter.foreground() and not self.stopped:
-                        if has_jump_prompt(frame, vertical_scale=self.capture_vertical_scale):
+                        if has_jump_prompt(
+                            frame,
+                            vertical_scale=self.capture_vertical_scale,
+                            horizontal_scale=self.capture_horizontal_scale,
+                        ):
                             if jump_binding.kind == "mouse":
                                 jump_acted = adapter.click_mouse(jump_binding.code, seconds=0.04)
                             else:
@@ -2687,155 +2095,11 @@ class Exploration(Runtime):
                                     )
                     schedule.checked("auto_jump", wall_time.monotonic(), acted=jump_acted)
 
-                # Share one half-res yellow candidate scan across both auto_catch and auto_bug.
-                def _get_yellow_candidates() -> list[tuple[int, int, int, int]]:
-                    return frame_cache.get_yellow_candidates(
-                        lambda: (
-                            extract_yellow_candidates(frame)
-                            if extract_yellow_candidates is not None and frame is not None
-                            else []
-                        )
-                    )
-
-                catch_acted = False
-                if "auto_catch" in due and self._tongs_vision is not None:
-                    now_c = wall_time.monotonic()
-                    in_dialogue_guard = dialogue_active_now or (now_c - last_dialogue_seen_at) < 0.55
-                    if (
-                        not in_dialogue_guard
-                        and not frame_cache.eat_blocks_stamina_tools
-                        and frame is not None
-                        and adapter.foreground()
-                        and not self.stopped
-                    ):
-                        cands = _get_yellow_candidates()
-                        c_hit = self._tongs_vision.detect(frame, candidates=cands) if cands else None
-                        if c_hit is not None and not _check_auto_eat() and adapter.foreground() and not self.stopped:
-                            catch_acted = adapter.click_mouse(0, seconds=0.05)
-                            if catch_acted:
-                                catches += 1
-                                if catches == 1 or catches % 15 == 0:
-                                    self.log(
-                                        f"自动赶海已触发 {catches} 次（提示={c_hit.icon_score:.2f}）。",
-                                        detail=True,
-                                    )
-                    schedule.checked("auto_catch", wall_time.monotonic(), acted=catch_acted)
-
-                if "auto_bug" in due and self._bug_vision is not None:
-                    bug_acted = False
-                    now_b = wall_time.monotonic()
-                    in_dialogue_guard = dialogue_active_now or (now_b - last_dialogue_seen_at) < 0.55
-                    if (
-                        not catch_acted
-                        and not in_dialogue_guard
-                        and not frame_cache.eat_blocks_stamina_tools
-                        and frame is not None
-                        and adapter.foreground()
-                        and not self.stopped
-                    ):
-                        cands = _get_yellow_candidates()
-                        b_hit = self._bug_vision.detect(frame, candidates=cands) if cands else None
-                        if b_hit is not None and not _check_auto_eat() and adapter.foreground() and not self.stopped:
-                            bug_acted = adapter.click_mouse(0, seconds=0.05)
-                            if bug_acted:
-                                bugs += 1
-                                if bugs == 1 or bugs % 15 == 0:
-                                    self.log(
-                                        f"自动捕虫已触发 {bugs} 次（提示={b_hit.icon_score:.2f}）。",
-                                        detail=True,
-                                    )
-                    schedule.checked("auto_bug", wall_time.monotonic(), acted=bug_acted)
-
-                if "cooking" in due and cook_ctrl is not None:
-                    cook_acted = False
-                    can_cook_now = adapter.foreground() or (
-                        not adapter.capture_requires_foreground and adapter.capturable()
-                    )
-                    if frame is not None and can_cook_now and not self.stopped:
-                        is_fg = adapter.foreground()
-                        decision = cook_ctrl.step(
-                            frame,
-                            wall_time.monotonic(),
-                            tab_visible=(_get_tab_visible() is True),
-                            foreground=is_fg,
-                            dialogue_active=dialogue_active_now,
-                        )
-                        if decision.action == "esc" and not self.stopped and adapter.window_alive():
-                            if decision.kind == "skip":
-                                cook_acted = self._press_escape(adapter, is_fg)
-                            else:
-                                cook_acted = self._click_point_restore_cursor(
-                                    adapter,
-                                    cook_continue_pt,
-                                    is_fg,
-                                    seconds=0.04,
-                                )
-                            if cook_acted:
-                                cooking_clicks += 1
-                                now_done = wall_time.monotonic()
-                                cook_ctrl.on_acted(decision, now_done)
-                                schedule.cooldowns["cooking"] = decision.cooldown
-                                if cooking_clicks == 1 or cooking_clicks % 10 == 0:
-                                    stage_labels = {
-                                        "skip": "按 Esc 跳过烹饪过场",
-                                        "stage2": "点击安全空白处加速第二阶段结算展示",
-                                        "reward": "点击安全空白处关闭获得物品页",
-                                    }
-                                    stage = stage_labels.get(decision.kind, decision.kind)
-                                    self.log(
-                                        f"辅助做菜已触发 {cooking_clicks} 次（最近状态：{stage}，score={decision.primary_score:.2f}/{decision.secondary_score:.2f}）。",
-                                        detail=True,
-                                    )
-                    schedule.checked("cooking", wall_time.monotonic(), acted=cook_acted)
-
-                if "crafting" in due and craft_ctrl is not None:
-                    craft_acted = False
-                    can_craft_now = adapter.foreground() or (
-                        not adapter.capture_requires_foreground and adapter.capturable()
-                    )
-                    if frame is not None and can_craft_now and not self.stopped:
-                        is_fg = adapter.foreground()
-                        decision = craft_ctrl.step(
-                            frame,
-                            wall_time.monotonic(),
-                            tab_visible=(_get_tab_visible() is True),
-                            dialogue_active=dialogue_active_now,
-                        )
-                        if decision.action != "none" and not self.stopped and adapter.window_alive():
-                            if decision.action == "esc":
-                                craft_acted = self._press_escape(adapter, is_fg)
-                            elif decision.action == "click" and decision.click_point is not None:
-                                # Bounded UI button (`继续制作`): avoid instant SetCursorPos snap-back
-                                # right after LBUTTONUP, which makes Unity EventSystem cancel OnPointerClick
-                                # as a pointer-exit drag-out.
-                                craft_acted = self._click_point(
-                                    adapter,
-                                    decision.click_point,
-                                    is_fg,
-                                    seconds=0.06,
-                                )
-                            if craft_acted:
-                                crafting_clicks += 1
-                                now_done = wall_time.monotonic()
-                                craft_ctrl.on_acted(decision, now_done)
-                                schedule.cooldowns["crafting"] = decision.cooldown
-                                if crafting_clicks == 1 or crafting_clicks % 10 == 0:
-                                    stage_labels = {
-                                        "skip": "按 Esc 跳过制作动画",
-                                        "continue": "点击「继续制作」返回图桌列表",
-                                    }
-                                    stage = stage_labels.get(decision.kind, decision.kind)
-                                    self.log(
-                                        f"辅助制作已触发 {crafting_clicks} 次（最近状态：{stage}，score={decision.primary_score:.2f}/{decision.secondary_score:.2f}）。",
-                                        detail=True,
-                                    )
-                    schedule.checked("crafting", wall_time.monotonic(), acted=craft_acted)
-
-                # Share one orange gift-badge scan across Footprints & Encyclopedia (only when Tab HUD is hidden).
+                # Scan footprint badges only while the Tab HUD is hidden.
                 ui_claim_due = (
                     self._collection_vision is not None
                     and claim_helpers is not None
-                    and ("footprints" in due or "encyclopedia" in due)
+                    and "footprints" in due
                 )
                 shared_badges: list[tuple[int, int]] | None = None
                 if (
@@ -2851,8 +2115,6 @@ class Exploration(Runtime):
                     # Back in 3D world -> reset per-visit reject/stall latches cleanly.
                     fp_reject_sig = None
                     fp_stalled_sig = None
-                    enc_reject_sig = None
-                    enc_stalled_sig = None
 
                 if "footprints" in due and self._collection_vision is not None and claim_helpers is not None:
                     fp_acted = False
@@ -2861,7 +2123,11 @@ class Exploration(Runtime):
                         and frame is not None
                         and adapter.foreground()
                         and not self.stopped
-                        and self._collection_vision.has_footprints_cue(frame, badges=shared_badges)
+                        and self._collection_vision.has_footprints_cue(
+                            frame,
+                            badges=shared_badges,
+                            horizontal_scale=self.capture_horizontal_scale,
+                        )
                     ):
                         hdr_sig = self._collection_vision.header_signature(
                             frame, claim_helpers.FOOTPRINTS_HEADER_ROI
@@ -2940,133 +2206,6 @@ class Exploration(Runtime):
                                 schedule.checked(name, now_fp, acted=False)
                         continue
 
-                if "encyclopedia" in due and self._collection_vision is not None and claim_helpers is not None:
-                    enc_acted = False
-                    if (
-                        shared_badges is not None
-                        and frame is not None
-                        and adapter.foreground()
-                        and not self.stopped
-                        and self._collection_vision.has_encyclopedia_cue(frame, badges=shared_badges)
-                    ):
-                        hdr_sig = self._collection_vision.header_signature(
-                            frame, (20, 15, 270, 75)
-                        )
-                        body_sig = self._collection_vision.header_signature(
-                            frame, claim_helpers.BADGE_SCAN_ROI
-                        )
-                        is_rejected = (
-                            enc_reject_sig is not None
-                            and not self._collection_vision.sig_changed(enc_reject_sig, hdr_sig)
-                        )
-                        is_stalled = (
-                            enc_stalled_sig is not None
-                            and not self._collection_vision.sig_changed(enc_stalled_sig, body_sig)
-                        )
-                        if not is_rejected and not is_stalled:
-                            in_main = claim_helpers.is_encyclopedia_main_header(self, frame)
-                            in_value_page = (
-                                not in_main
-                                and claim_helpers.is_encyclopedia_value_header(self, frame)
-                            )
-                            in_category = (
-                                not in_main
-                                and not in_value_page
-                                and self.find_text(
-                                    claim_helpers.ENCYCLOPEDIA_CATEGORY_KEYWORDS,
-                                    roi=claim_helpers.ENCYCLOPEDIA_CATEGORY_HEADER_ROI,
-                                    frame=frame,
-                                )
-                                is not None
-                                and (
-                                    claim_helpers.is_encyclopedia_bar_expanded(frame)
-                                    or self.find_text(
-                                        "收集度",
-                                        roi=claim_helpers.ENCYCLOPEDIA_CAPSULE_ROI,
-                                        frame=frame,
-                                    )
-                                    is not None
-                                )
-                            )
-                            if not in_main and not in_value_page and not in_category:
-                                enc_reject_sig = hdr_sig
-                            else:
-                                enc_reject_sig = None
-                                enc_click = lambda x, y, d: self._assist_click(adapter, x, y, d)
-                                enc_scroll = lambda x, y, dy, st, d: self._assist_scroll(
-                                    adapter, x, y, dy, st, d
-                                )
-                                enc_swipe = lambda x1, y1, x2, y2, dur, d: self._assist_swipe(
-                                    adapter, x1, y1, x2, y2, dur, d
-                                )
-                                enc_press_key = lambda k, d: self._assist_press_key(adapter, k, d)
-                                enc_aborted = False
-
-                                def _enc_stopped() -> bool:
-                                    nonlocal enc_aborted
-                                    if self.stopped or not adapter.foreground():
-                                        enc_aborted = True
-                                        return True
-                                    return False
-
-                                if in_main:
-                                    got = claim_helpers.claim_encyclopedia_main_page(
-                                        self,
-                                        self._collection_vision.badge_template,
-                                        resident_mode=True,
-                                        capture_fn=self._capture_assist,
-                                        click_fn=enc_click,
-                                        scroll_fn=enc_scroll,
-                                        swipe_fn=enc_swipe,
-                                        press_key_fn=enc_press_key,
-                                        sleep_fn=self._assist_pause,
-                                        now_fn=wall_time.monotonic,
-                                        is_stopped=_enc_stopped,
-                                    )
-                                elif in_value_page:
-                                    got = claim_helpers.claim_encyclopedia_collection_value_page(
-                                        self,
-                                        self._collection_vision.badge_template,
-                                        return_to_main=False,
-                                        capture_fn=self._capture_assist,
-                                        click_fn=enc_click,
-                                        press_key_fn=enc_press_key,
-                                        sleep_fn=self._assist_pause,
-                                        now_fn=wall_time.monotonic,
-                                        is_stopped=_enc_stopped,
-                                    )
-                                else:
-                                    got = claim_helpers.claim_encyclopedia_category_page(
-                                        self,
-                                        self._collection_vision.badge_template,
-                                        return_to_main=False,
-                                        capture_fn=self._capture_assist,
-                                        click_fn=enc_click,
-                                        scroll_fn=enc_scroll,
-                                        swipe_fn=enc_swipe,
-                                        press_key_fn=enc_press_key,
-                                        sleep_fn=self._assist_pause,
-                                        is_stopped=_enc_stopped,
-                                    )
-                                if got > 0:
-                                    enc_acted = True
-                                    enc_stalled_sig = None
-                                    encyclopedia_claims += got
-                                    self.log(
-                                        f"常驻万象收藏自动领取完成：本次领取 {got} 项收藏奖励（累计 {encyclopedia_claims} 项）。",
-                                        detail=True,
-                                    )
-                                else:
-                                    if not enc_aborted and not _enc_stopped():
-                                        post_frame = self._capture_assist()
-                                        enc_stalled_sig = (
-                                            self._collection_vision.header_signature(
-                                                post_frame, claim_helpers.BADGE_SCAN_ROI
-                                            )
-                                            if post_frame is not None
-                                            else body_sig
-                                        )
-                    schedule.checked("encyclopedia", wall_time.monotonic(), acted=enc_acted)
             return True
 
         try:
@@ -3081,39 +2220,17 @@ class Exploration(Runtime):
             return True
         finally:
             harvest_coord.finish_all()
-            try:
-                from maapetit.agent.telemetry import emit_event, record_task_metrics
+            from maapetit.agent.performance import record_task_metrics
 
-                assist_dur = round(max(0.0, wall_time.monotonic() - assist_started), 1)
-                assist_counts = {
-                    "advances": advances,
-                    "choice_blocks": choice_blocks,
-                    "pickups": pickups,
-                    "reels": reels,
-                    "eats": eats,
-                    "jumps": jumps,
-                    "catches": catches,
-                    "bugs": bugs,
-                    "shore_catches": harvest_coord.shore_catches,
-                    "insect_catches": harvest_coord.insect_catches,
-                    "cooking_clicks": cooking_clicks,
-                    "crafting_clicks": crafting_clicks,
-                    "rhythm_runs": rhythm_runs,
-                    "footprints_claims": footprints_claims,
-                    "encyclopedia_claims": encyclopedia_claims,
-                }
-                record_task_metrics(**assist_counts)
-                if assist_dur >= 10.0:
-                    emit_event(
-                        "assist_summary",
-                        {
-                            "duration_s": assist_dur,
-                            "enabled": sorted(intervals.keys()),
-                            **assist_counts,
-                        },
-                    )
-            except Exception:
-                pass
+            record_task_metrics(
+                duration_s=round(max(0.0, wall_time.monotonic() - assist_started), 1),
+                advances=advances,
+                choice_blocks=choice_blocks,
+                reels=reels,
+                eats=eats,
+                jumps=jumps,
+                footprints_claims=footprints_claims,
+            )
             try:
                 adapter.release()
             except Exception:

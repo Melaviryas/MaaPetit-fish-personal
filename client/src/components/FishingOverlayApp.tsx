@@ -1,11 +1,30 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { usePersonalNotices } from '@/services/personalNotice';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { ChevronDown, ChevronUp, Fish, GripHorizontal, Lock, Unlock, EyeOff } from 'lucide-react';
+import { ChevronDown, ChevronUp, Fish, GripHorizontal, Lock, Sparkles, Unlock } from 'lucide-react';
 
+import type { FishingStatsResponse } from '@/components/FishingReportPanel';
+import {
+  FishingDynamicIsland,
+  type IslandVisualState,
+} from '@/components/fishing/FishingDynamicIsland';
 import { useOverlayWindowSync } from '@/hooks/useOverlayWindowSync';
-import {duration, overlayKey, type Summary} from '@/services/fishingRun';
+import type {
+  FishingIslandCollapseMode,
+  FishingIslandTheme,
+  FishingOverlayUiMode,
+} from '@/types/config';
+import { resolvePreferredAccountKey } from '@/utils/fishingAccounts';
+import {
+  applyIncomingOverlayConfig,
+  initializeOverlayConfigSubscription,
+} from '@/utils/fishingOverlayProtocol';
+import {
+  buildFishingOverlayViewModel,
+  type OverlaySpeciesItem,
+} from '@/utils/fishingOverlayStats';
 import { isTauri } from '@/utils/paths';
 
 interface OverlayBackendConfig {
@@ -19,58 +38,163 @@ interface OverlayBackendConfig {
   opacity: number;
   headerHeight?: number;
   fishingActive: boolean;
+  preview?: boolean;
   language?: string | null;
+  uiMode?: FishingOverlayUiMode;
+  islandTheme?: FishingIslandTheme;
+  islandCollapseMode?: FishingIslandCollapseMode;
+  islandAutoCollapseSec?: number;
+  islandAutoExpandOnFishing?: boolean;
+  islandRareCatchToast?: boolean;
+  appTheme?: string | null;
+  configSeq?: number;
 }
 
 const DEFAULT_CONFIG: OverlayBackendConfig = {
   enabled: true,
-  visible: true,
-  position: 'top-right',
+  visible: false,
+  position: 'top-center',
   collapsed: false,
   clickThroughLocked: false,
   opacity: 0.84,
   headerHeight: 36,
   fishingActive: false,
+  preview: false,
+  uiMode: 'dynamic-island',
+  islandTheme: 'dark',
+  islandCollapseMode: 'never',
+  islandAutoCollapseSec: 15,
+  islandAutoExpandOnFishing: false,
+  islandRareCatchToast: true,
+  configSeq: 0,
 };
 
-function readSummary():Summary|null{
-  try{return JSON.parse(localStorage.getItem(overlayKey)||'null')}catch{return null}
+function formatNumber(n: number): string {
+  return n.toLocaleString('zh-CN');
+}
+
+function formatOneDecimal(n: number): string {
+  return Number.isFinite(n) ? n.toFixed(1) : '0.0';
+}
+
+function SpeciesRow({ item }: { item: OverlaySpeciesItem }) {
+  const dotColor =
+    item.rarity === 'gold'
+      ? 'bg-amber-400'
+      : item.rarity === 'purple'
+        ? 'bg-purple-400'
+        : 'bg-slate-400/80';
+
+  const tierText =
+    item.rarity === 'gold'
+      ? 'text-amber-300'
+      : item.rarity === 'purple'
+        ? 'text-purple-300'
+        : 'text-slate-300/80';
+
+  const tierLabel = item.rarity === 'gold' ? '金' : item.rarity === 'purple' ? '紫' : '白';
+
+  return (
+    <div className="flex items-center justify-between gap-2 py-[2px] text-[11px] leading-tight">
+      <div className="flex items-center gap-1.5 min-w-0">
+        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotColor}`} />
+        <span className="truncate text-slate-100 font-medium">{item.name}</span>
+        {item.radiantCount > 0 && (
+          <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-fuchsia-500/25 px-1 py-[1px] text-[9px] font-semibold text-fuchsia-200">
+            <Sparkles className="h-2.5 w-2.5" />
+            焕彩{item.radiantCount > 1 ? `×${item.radiantCount}` : ''}
+          </span>
+        )}
+      </div>
+      <div className="flex items-center gap-2 shrink-0 tabular-nums">
+        <span className={`w-3.5 text-center text-[10px] font-bold ${tierText}`}>{tierLabel}</span>
+        <span className="w-8 text-right text-slate-200">×{item.count}</span>
+        <span className="w-12 text-right font-medium text-amber-300/95">
+          {item.estimatedRevenue !== null ? `≈${formatNumber(item.estimatedRevenue)}` : '—'}
+        </span>
+      </div>
+    </div>
+  );
 }
 
 export function FishingOverlayApp() {
+  const { local: localNotices } = usePersonalNotices();
   const [config, setConfig] = useState<OverlayBackendConfig>(DEFAULT_CONFIG);
-  const [run,setRun]=useState(readSummary);
+  const [stats, setStats] = useState<FishingStatsResponse | null>(null);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
+  const [islandVisualState, setIslandVisualState] = useState<IslandVisualState>('pill');
   const rootRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
   const draggingRef = useRef(false);
+  const visibleRef = useRef(false);
+  visibleRef.current = config.visible;
+  const lastConfigSeqRef = useRef(-1);
+  const statsReqSeqRef = useRef(0);
 
-  useEffect(()=>{
-    const tick=()=>{setRun(readSummary());setNowTick(Date.now())};
-    const timer=window.setInterval(tick,1000);
-    window.addEventListener('storage',tick);
-    return ()=>{window.clearInterval(timer);window.removeEventListener('storage',tick)};
-  },[]);
+  const loadStats = useCallback(async () => {
+    if (!isTauri() || !visibleRef.current) return;
+    const reqSeq = ++statsReqSeqRef.current;
+    try {
+      let res = await invoke<FishingStatsResponse>('get_fishing_stats', { accountKey: null });
+      if (reqSeq !== statsReqSeqRef.current || !visibleRef.current) return;
+      const preferredKey = resolvePreferredAccountKey(
+        res.accounts ?? [],
+        null,
+        res.selected_key,
+        res.multi_account_enabled !== false,
+      );
+      if (preferredKey !== res.selected_key) {
+        res = await invoke<FishingStatsResponse>('get_fishing_stats', { accountKey: preferredKey });
+        if (reqSeq !== statsReqSeqRef.current || !visibleRef.current) return;
+      }
+      setStats(res);
+      setNowTick(Date.now());
+    } catch {
+      // 悬浮窗读取失败时静默保持上一帧数据
+    }
+  }, []);
 
-  // 初始化配置与实时事件监听
+  // 先注册配置事件监听，再拉取初始配置快照；通过单调 configSeq 防止旧快照覆盖新事件
   useEffect(() => {
     if (!isTauri()) return;
     let disposed = false;
     const unlisteners: Array<() => void> = [];
 
-    invoke<OverlayBackendConfig>('get_fishing_overlay_config')
-      .then((cfg) => {
-        if (!disposed && cfg) {
-          setConfig((prev) => ({ ...prev, ...cfg }));
-        }
-      })
-      .catch(() => {});
+    const applyConfig = (incoming: Partial<OverlayBackendConfig>) => {
+      const incomingSeq =
+        typeof incoming.configSeq === 'number' && Number.isFinite(incoming.configSeq)
+          ? incoming.configSeq
+          : null;
+      if (incomingSeq !== null && incomingSeq < lastConfigSeqRef.current) {
+        return;
+      }
+      const prevSeq = lastConfigSeqRef.current;
+      if (incomingSeq !== null) {
+        lastConfigSeqRef.current = incomingSeq;
+      }
+      setConfig((prev) => applyIncomingOverlayConfig(prev, prevSeq, incoming).nextConfig);
+    };
 
+    void initializeOverlayConfigSubscription<OverlayBackendConfig>(
+      {
+        subscribe: (onEvent) =>
+          listen<OverlayBackendConfig>('fishing-overlay-config', (event) => {
+            if (event.payload) {
+              onEvent(event.payload);
+            }
+          }),
+        fetchSnapshot: () => invoke<OverlayBackendConfig>('get_fishing_overlay_config'),
+        onConfig: applyConfig,
+      },
+      () => disposed,
+    ).then((fn) => {
+      if (disposed) fn();
+      else unlisteners.push(fn);
+    });
 
-
-    void listen<OverlayBackendConfig>('fishing-overlay-config', (event) => {
-      if (!disposed && event.payload) {
-        setConfig((prev) => ({ ...prev, ...event.payload }));
+    void listen('fishing-stats-changed', () => {
+      if (!disposed && visibleRef.current) {
+        void loadStats();
       }
     }).then((fn) => {
       if (disposed) fn();
@@ -81,7 +205,28 @@ export function FishingOverlayApp() {
       disposed = true;
       unlisteners.forEach((fn) => fn());
     };
-  }, []);
+  }, [loadStats]);
+
+  // 挂机期间 2 秒轮询，空闲时 5 秒轮询；窗口隐藏时暂停轮询并使在途请求失效，重新显示时统一触发刷新
+  useEffect(() => {
+    if (!config.visible) {
+      statsReqSeqRef.current += 1;
+      return;
+    }
+    void loadStats();
+    const intervalMs = config.fishingActive ? 2000 : 5000;
+    const timer = window.setInterval(() => {
+      void loadStats();
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [config.visible, config.fishingActive, loadStats]);
+
+  const vm = useMemo(
+    () => buildFishingOverlayViewModel(stats, new Date(nowTick)),
+    [stats, nowTick],
+  );
+
+  const isDynamicIsland = config.uiMode === 'dynamic-island';
 
   // 监听内容自然尺寸、DPI/文本缩放与可用区域变化，同步原生窗口物理尺寸
   const { fitTransformStyle, requestResync } = useOverlayWindowSync({
@@ -89,9 +234,35 @@ export function FishingOverlayApp() {
     headerRef,
     sizeCommand: 'fishing_overlay_set_size',
     layoutEvent: 'fishing-overlay-layout',
-    fallbackHeaderHeight: 36,
-    layoutKey: `${config.collapsed ? 'c' : 'e'}:${run?.name}`,
+    fallbackHeaderHeight: isDynamicIsland ? 86 : 36,
+    layoutKey: isDynamicIsland
+      ? `island:${islandVisualState}:${vm.speciesCount}:${vm.hourlySlots.length}`
+      : `classic:${config.collapsed ? 'c' : 'e'}:${vm.speciesCount}:${vm.hourlySlots.length}`,
   });
+
+  const handleIslandVisualStateChange = useCallback((next: IslandVisualState) => {
+    setIslandVisualState(next);
+  }, []);
+
+  const startOverlayDrag = useCallback(async () => {
+    draggingRef.current = true;
+    try {
+      await invoke('fishing_overlay_begin_drag');
+      await getCurrentWindow().startDragging();
+    } catch {
+      // 忽略取消拖动异常
+    } finally {
+      draggingRef.current = false;
+      await invoke('fishing_overlay_finish_drag').catch(() => {});
+      requestResync({ resetCalibration: false });
+    }
+  }, [requestResync]);
+
+  const handleIslandFocusGame = useCallback(() => {
+    window.setTimeout(() => {
+      void invoke('fishing_overlay_focus_game').catch(() => {});
+    }, 30);
+  }, []);
 
   const toggleCollapsed = useCallback(() => {
     setConfig((prev) => {
@@ -132,19 +303,7 @@ export function FishingOverlayApp() {
         if (dx * dx + dy * dy >= 16) {
           moved = true;
           cleanup();
-          draggingRef.current = true;
-          void (async () => {
-            try {
-              await invoke('fishing_overlay_begin_drag');
-              await getCurrentWindow().startDragging();
-            } catch {
-              // 忽略取消拖动异常
-            } finally {
-              draggingRef.current = false;
-              await invoke('fishing_overlay_finish_drag').catch(() => {});
-              requestResync({ resetCalibration: false });
-            }
-          })();
+          void startOverlayDrag();
         }
       };
 
@@ -165,21 +324,63 @@ export function FishingOverlayApp() {
       window.addEventListener('pointerup', onUp);
       window.addEventListener('pointercancel', onUp);
     },
-    [requestResync, toggleCollapsed],
+    [startOverlayDrag, toggleCollapsed],
   );
 
   const bgAlpha = Math.max(0.45, Math.min(0.95, config.opacity > 1 ? config.opacity / 100 : config.opacity));
-  const isLive = !!run && !run.end && !run.paused;
-  const status = !run?'待机':run.end?'已结束':run.paused?'已暂停':'运行中';
-  const coins = run?.priced ? '≈ '+Math.round(run.revenue).toLocaleString('zh-CN')+' 碎钱' : '—';
-  const elapsed = run ? duration(run,nowTick):'00:00:00';
+  // 以主窗口实时下发的挂机态为准，避免旧账本异常退出残留的 status="running" 让抬头一直卡在「挂机中」
+  const isLive = config.fishingActive;
+
+  // 鱼种双栏（列优先，使左栏自然排布金/紫稀有鱼、右栏排布普通鱼）
+  const maxShownSpecies = 16;
+  const visibleSpecies = vm.species.slice(0, maxShownSpecies);
+  const splitIdx = Math.ceil(visibleSpecies.length / 2);
+  const leftSpecies = visibleSpecies.slice(0, splitIdx);
+  const rightSpecies = visibleSpecies.slice(splitIdx);
+  const hiddenSpeciesCount = Math.max(0, vm.species.length - visibleSpecies.length);
+
+  // 稀有度比例
+  const rarityTotal = Math.max(1, vm.rarityCounts.total);
+  const goldPct = (vm.rarityCounts.gold / rarityTotal) * 100;
+  const purplePct = (vm.rarityCounts.purple / rarityTotal) * 100;
+  const normalPct = Math.max(0, 100 - goldPct - purplePct);
+
+  const firstHourLabel = vm.hourlySlots[0]?.rangeLabel.slice(0, 5);
+
+  if (isDynamicIsland) {
+    return (
+      <FishingDynamicIsland
+        rootRef={rootRef}
+        headerRef={headerRef}
+        fitTransformStyle={fitTransformStyle}
+        vm={vm}
+        visible={config.visible}
+        hasStats={stats !== null}
+        position={config.position}
+        opacity={config.opacity}
+        fishingActive={config.fishingActive}
+        preview={Boolean(config.preview)}
+        clickThroughLocked={config.clickThroughLocked}
+        islandTheme={config.islandTheme ?? 'dark'}
+        appTheme={config.appTheme}
+        collapseMode={config.islandCollapseMode ?? 'never'}
+        autoCollapseSec={config.islandAutoCollapseSec ?? 15}
+        autoExpandOnFishing={config.islandAutoExpandOnFishing === true}
+        rareCatchToast={localNotices && config.islandRareCatchToast !== false}
+        onToggleLock={toggleClickThroughLock}
+        onStartDrag={startOverlayDrag}
+        onFocusGame={handleIslandFocusGame}
+        onVisualStateChange={handleIslandVisualStateChange}
+      />
+    );
+  }
 
   return (
     <div
       ref={rootRef}
       style={{
         backgroundColor: `rgba(14, 24, 34, ${bgAlpha.toFixed(2)})`,
-        width: config.collapsed ? '420px' : '310px',
+        width: config.collapsed ? '420px' : '548px',
         ...fitTransformStyle,
       }}
       className="select-none rounded-xl border border-sky-200/20 text-slate-100 shadow-2xl backdrop-blur-md"
@@ -195,18 +396,44 @@ export function FishingOverlayApp() {
           <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-emerald-400/15 text-emerald-300">
             <Fish className="h-3.5 w-3.5" />
           </div>
-          <span className="text-xs font-bold truncate">{run?.name||'钓鱼统计'}</span>
-          {config.collapsed&&<span className="text-[11px] tabular-nums shrink-0">{elapsed} · {run?.count||0} 条 · {coins}</span>}
+          <span className="text-[12px] font-bold tracking-wide text-white shrink-0">钓鱼日报</span>
+          {config.collapsed ? (
+            <div className="flex items-center gap-1.5 text-[11px] tabular-nums text-slate-200 truncate">
+              <span className="font-bold text-white">{vm.totalCatches}条</span>
+              {vm.primaryModeCph > 0 && (
+                <span className="text-emerald-300">{formatOneDecimal(vm.primaryModeCph)}/时</span>
+              )}
+              {(vm.rarityCounts.gold > 0 || vm.rarityCounts.purple > 0) && (
+                <span className="text-slate-300">
+                  {vm.rarityCounts.gold > 0 && (
+                    <span className="text-amber-300 font-semibold mr-1">金{vm.rarityCounts.gold}</span>
+                  )}
+                  {vm.rarityCounts.purple > 0 && (
+                    <span className="text-purple-300 font-semibold">紫{vm.rarityCounts.purple}</span>
+                  )}
+                </span>
+              )}
+              {vm.hasAnyPricedFish && (
+                <span className="text-amber-300/95">≈{formatNumber(vm.estimatedRevenue)}</span>
+              )}
+            </div>
+          ) : (
+            <span className="text-[11px] text-slate-300/80 truncate">{vm.dateBadge}</span>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
           <span className="inline-flex items-center gap-1 rounded-full bg-white/8 px-2 py-0.5 text-[10px] font-medium text-slate-200">
             <span
               className={`h-1.5 w-1.5 rounded-full ${
-                isLive ? 'bg-emerald-400 animate-pulse' : 'bg-slate-400'
+                isLive
+                  ? 'bg-emerald-400 animate-pulse'
+                  : config.preview
+                    ? 'bg-amber-400'
+                    : 'bg-slate-400'
               }`}
             />
-            {status}
+            {isLive ? '挂机中' : config.preview ? '预览中' : '已连接'}
           </span>
 
           <button
@@ -245,24 +472,256 @@ export function FishingOverlayApp() {
             )}
           </button>
 
-          <button type="button" data-no-drag="true" title="隐藏悬浮窗" aria-label="隐藏悬浮窗"
-            onClick={() => {
-              void emit('fishing-overlay-hide');
-              void invoke('fishing_overlay_focus_game').catch(() => {});
-            }}
-            className="flex h-5 w-5 items-center justify-center rounded text-slate-300 hover:bg-white/15 hover:text-white">
-            <EyeOff className="h-3.5 w-3.5" />
-          </button>
           <GripHorizontal className="h-3.5 w-3.5 text-slate-400/70" />
         </div>
       </div>
 
-      {!config.collapsed&&<div className="px-4 py-3 text-xs tabular-nums space-y-2">
-        <div className="flex justify-between">有效时长<strong>{elapsed}</strong></div>
-        <div className="flex justify-between">本次钓获<strong className="text-emerald-300">{run?.count||0} 条</strong></div>
-        <div className="flex justify-between">预计直售收益<strong className="text-amber-300">{coins}</strong></div>
-        {run&&run.count>run.priced&&<p className="text-slate-400">其中 {run.count-run.priced} 条未计价</p>}
-      </div>}
+      {/* 展开详情区 */}
+      {!config.collapsed && (
+        <div className="px-3.5 py-2.5 space-y-2.5">
+          {/* 核心 5 项 KPI */}
+          <div className="grid grid-cols-5 gap-2 items-end">
+            <div>
+              <div className="text-[10px] text-slate-400">实际总上鱼</div>
+              <div className="text-[24px] font-bold leading-none text-white tabular-nums mt-0.5">
+                {vm.totalCatches}
+                <span className="text-[12px] font-medium text-slate-300 ml-0.5">条</span>
+              </div>
+              <div className="text-[10px] text-slate-400 mt-1 tabular-nums">{vm.sessionsCount} 场</div>
+            </div>
+
+            <div>
+              <div className="text-[10px] text-slate-400">收竿次数</div>
+              <div className="text-[18px] font-bold leading-none text-slate-100 tabular-nums mt-1">
+                {vm.totalCasts}
+                <span className="text-[10px] font-normal text-slate-400 ml-0.5">次</span>
+              </div>
+              <div className="text-[10px] text-slate-400 mt-1 tabular-nums">
+                场均 {formatOneDecimal(vm.avgCastsPerSession)} 次
+              </div>
+            </div>
+
+            <div>
+              <div className="text-[10px] text-slate-400">{vm.primaryModeLabel}效率</div>
+              <div className="text-[18px] font-bold leading-none text-emerald-300 tabular-nums mt-1">
+                {vm.primaryModeCph > 0 ? formatOneDecimal(vm.primaryModeCph) : '—'}
+                <span className="text-[10px] font-normal text-emerald-200/70 ml-0.5">条/时</span>
+              </div>
+              <div className="text-[10px] text-slate-400 mt-1 truncate tabular-nums">
+                {vm.primaryModeLabel} {vm.primaryModeDurationLabel} · {vm.primaryModeCatches}条
+              </div>
+            </div>
+
+            <div>
+              <div className="text-[10px] text-slate-400">上鱼率</div>
+              <div className="text-[18px] font-bold leading-none text-cyan-300 tabular-nums mt-1">
+                {vm.totalCasts > 0 ? `${formatOneDecimal(vm.catchRatePct)}%` : '—'}
+              </div>
+              <div className="text-[10px] text-slate-400 mt-1 tabular-nums">
+                跑鱼 {vm.escaped} · 超时 {vm.timeouts}
+              </div>
+            </div>
+
+            <div>
+              <div className="text-[10px] text-slate-400">预估收益</div>
+              <div className="text-[18px] font-bold leading-none text-amber-300 tabular-nums mt-1">
+                {vm.hasAnyPricedFish ? formatNumber(vm.estimatedRevenue) : '—'}
+                <span className="text-[10px] font-normal text-amber-200/75 ml-0.5">碎钱</span>
+              </div>
+              <div className="text-[10px] text-slate-400 mt-1 tabular-nums">
+                {vm.hasAnyPricedFish ? `平均 ${formatOneDecimal(vm.avgRevenuePerFish)}/条` : '待统计'}
+              </div>
+            </div>
+          </div>
+
+          {/* 上一小时实际 vs 本小时预估 */}
+          {(vm.prevHour || vm.curHour) && (
+            <div className="grid grid-cols-2 gap-3 border-t border-white/10 pt-2">
+              <div>
+                <div className="flex items-center gap-1.5 text-[10px]">
+                  <span className="font-semibold text-emerald-300">实际</span>
+                  <span className="text-slate-400">
+                    上一小时 {vm.prevHour ? vm.prevHour.rangeLabel : '暂无记录'}
+                  </span>
+                </div>
+                {vm.prevHour ? (
+                  <>
+                    <div className="text-[16px] font-bold text-emerald-300 leading-tight mt-0.5 tabular-nums">
+                      {vm.prevHour.cph > 0 ? formatOneDecimal(vm.prevHour.cph) : '—'}
+                      <span className="text-[10px] font-normal text-slate-300 ml-0.5">条/时</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 tabular-nums">
+                      {vm.prevHour.catches} 条 · 有效 {vm.prevHour.activeMins} 分 · 折算 1 小时
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-[11px] text-slate-500 mt-1">上一小时无渔获记录</div>
+                )}
+              </div>
+
+              <div>
+                <div className="flex items-center gap-1.5 text-[10px]">
+                  <span className="font-semibold text-amber-300">预估</span>
+                  <span className="text-slate-400">
+                    本小时 {vm.curHour ? vm.curHour.rangeLabel : '暂无记录'}
+                  </span>
+                </div>
+                {vm.curHour ? (
+                  <>
+                    <div className="text-[16px] font-bold text-amber-300 leading-tight mt-0.5 tabular-nums">
+                      {vm.curHour.cph > 0 ? formatOneDecimal(vm.curHour.cph) : '—'}
+                      <span className="text-[10px] font-normal text-slate-300 ml-0.5">条/时</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 tabular-nums">
+                      {vm.curHour.catches} 条 · 已约 {vm.curHour.elapsedMins} 分 · 按本小时样本
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-[11px] text-slate-500 mt-1">本小时尚未上鱼</div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 6点后每小时实际 */}
+          {vm.hourlySlots.length > 0 && (
+            <div className="border-t border-white/10 pt-2">
+              <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1.5">
+                <span>6点后 每小时实际 · 条数 · 条/时</span>
+                <span>
+                  {firstHourLabel ? `${firstHourLabel} 起 · ` : ''}
+                  {vm.hourlySlots.length} 小时
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {vm.hourlySlots.slice(-6).map((slot) => (
+                  <div
+                    key={slot.hourKey}
+                    className={`flex items-center gap-2 rounded-md border px-2 py-1 text-[11px] tabular-nums ${
+                      slot.isCurrent
+                        ? 'border-amber-400/35 bg-amber-400/10'
+                        : 'border-white/10 bg-white/5'
+                    }`}
+                  >
+                    <span className="text-slate-400">{slot.label}</span>
+                    <span className="font-semibold text-white">{slot.catches} 条</span>
+                    <span className={slot.isCurrent ? 'font-bold text-amber-300' : 'font-bold text-rose-300'}>
+                      {slot.cph > 0 ? formatOneDecimal(slot.cph) : '—'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 稀有度分布条 */}
+          <div className="border-t border-white/10 pt-2">
+            <div className="flex items-center gap-2.5">
+              <span className="text-[10px] text-slate-400 shrink-0">稀有度</span>
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/10 flex">
+                {vm.rarityCounts.total > 0 && (
+                  <>
+                    {goldPct > 0 && (
+                      <div style={{ width: `${Math.max(goldPct, 1.5)}%` }} className="bg-amber-400 h-full" />
+                    )}
+                    {purplePct > 0 && (
+                      <div style={{ width: `${Math.max(purplePct, 1.5)}%` }} className="bg-purple-400 h-full" />
+                    )}
+                    {normalPct > 0 && (
+                      <div style={{ width: `${normalPct}%` }} className="bg-slate-400/55 h-full" />
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-3 mt-1 text-[11px] tabular-nums pl-11">
+              <span>
+                金 <strong className="text-amber-300">{vm.rarityCounts.gold}</strong> 条
+              </span>
+              <span>
+                紫 <strong className="text-purple-300">{vm.rarityCounts.purple}</strong> 条
+              </span>
+              {vm.rarityCounts.radiant > 0 && (
+                <span>
+                  焕彩 <strong className="text-fuchsia-300">{vm.rarityCounts.radiant}</strong> 条
+                </span>
+              )}
+              <span>
+                普通 <strong className="text-slate-200">{vm.rarityCounts.normal}</strong> 条
+              </span>
+            </div>
+          </div>
+
+          {/* 今日鱼种双栏明细 */}
+          <div className="border-t border-white/10 pt-2">
+            <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1.5">
+              <span>
+                今日鱼种 {vm.speciesCount} 种 · {vm.totalCatches} 条
+              </span>
+              <span>收益 = 图鉴最高售价 × 0.8 估算</span>
+            </div>
+
+            {visibleSpecies.length > 0 ? (
+              <div className="grid grid-cols-2 gap-x-4">
+                <div>
+                  {leftSpecies.map((item) => (
+                    <SpeciesRow key={item.name} item={item} />
+                  ))}
+                </div>
+                <div>
+                  {rightSpecies.map((item) => (
+                    <SpeciesRow key={item.name} item={item} />
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="py-2 text-center text-[11px] text-slate-400">
+                今日暂无上鱼记录，开始钓鱼后将自动实时刷新
+              </div>
+            )}
+
+            {hiddenSpeciesCount > 0 && (
+              <div className="text-right text-[10px] text-slate-400 mt-1">
+                其余 {hiddenSpeciesCount} 种请在主界面渔获统计查看
+              </div>
+            )}
+          </div>
+
+          {/* 最新上鱼底栏 */}
+          {vm.lastCatch && (
+            <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2 text-[11px] tabular-nums">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300 shrink-0">
+                  最新
+                </span>
+                <span className="text-slate-400 shrink-0">{vm.lastCatch.timeLabel}</span>
+                <span
+                  className={`truncate font-semibold ${
+                    vm.lastCatch.rarity === 'gold'
+                      ? 'text-amber-300'
+                      : vm.lastCatch.rarity === 'purple'
+                        ? 'text-purple-300'
+                        : 'text-slate-100'
+                  }`}
+                >
+                  {vm.lastCatch.name}
+                </span>
+                {vm.lastCatch.radiant && (
+                  <span className="rounded bg-fuchsia-500/25 px-1 py-0.5 text-[9px] font-semibold text-fuchsia-200 shrink-0">
+                    焕彩
+                  </span>
+                )}
+                {vm.lastCatch.castNo > 0 && (
+                  <span className="text-slate-400 shrink-0">· 第 {vm.lastCatch.castNo} 竿</span>
+                )}
+              </div>
+              {config.clickThroughLocked && (
+                <span className="text-[10px] text-amber-300/80 shrink-0">已锁定穿透 (Alt解锁)</span>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

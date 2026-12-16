@@ -1,6 +1,6 @@
 # 本地构建与打包
 
-本文说明 MaaPetit 的本地开发调试入口、Windows/Linux 构建环境准备、`scripts/build.ps1` 打包动作、锁定依赖与许可证打包规则。GitHub Actions 自动发版、增量补丁生成与多线路镜像同步流程见 [测试、CI 与发布](testing-and-ci.md)。
+本文说明 MaaPetit 的本地开发调试入口、Windows/Linux 构建环境准备、`scripts/build.ps1` 打包动作、锁定依赖与许可证打包规则。个人版 Windows x64 便携包与 GitHub 发布流程见 [测试、CI 与发布](testing-and-ci.md)。
 
 ## 本地开发调试（Windows / Linux 通用）
 
@@ -21,6 +21,12 @@ pnpm run dev:app
 - Windows 下若《星布谷地》以管理员权限运行，请从管理员终端（或 `sudo pnpm run dev:app`）启动以获取截屏与输入权限。
 - 离线验证：Python `uv run --frozen ty check` 与 `uv run --frozen pytest` · 前端 `cd client && pnpm test` · Rust `cargo test --manifest-path client/src-tauri/Cargo.toml --lib` · 清单校验 `uv run --no-project python scripts/release.py check`。
 
+### 无头模式
+
+在 `client/` 下运行 `pnpm run dev:daemon`，会一并启动 Vite 和 Rust 守护进程。打开终端打印的 MaaPetit Web 地址，输入一次性配对码。可信局域网内可使用 `pnpm run dev:daemon --allow-lan`。修改 Rust 后需要重新启动命令。
+
+桌面端和守护进程默认共用仓库根目录下的数据。切换前先退出当前宿主。若桌面开发版已经启动了 Vite，可在 `client/src-tauri/` 下运行 `cargo run -p maapetit-daemon -- --port 12702 --data-dir <独立数据目录>` 复用同一个 Vite 服务。
+
 ## 构建环境要求
 
 - **操作系统**：Windows 10 / 11 x64。
@@ -36,7 +42,7 @@ pnpm run dev:app
 
 ## Linux 开发与运行（实验性）
 
-Linux 支持桌面客户端（Tauri 2 + WebKitGTK）、Linux 控制器连接与 Python Agent 任务执行；Linux 便携包由独立工作流构建，不使用 Windows 的 `scripts/build.ps1`。
+Linux 支持桌面客户端（Tauri 2 + WebKitGTK）、Linux 控制器连接与 Python Agent 任务执行；Linux 开发不使用 Windows 的 `scripts/build.ps1`，本次不发布 Linux 包。
 
 ### 系统依赖
 
@@ -101,9 +107,9 @@ pnpm run build:app                                      # release: client/src-ta
 - **新版界面（#297）的 Linux 实机走查记录**（2026-12-11，Fedora 45 / GNOME Shell 51.1 / Wayland / WebKitGTK 2.54.3 / 3072×1920 @2x）：
   - 已验证：`:has()`、`color-mix()`、`backdrop-filter`、`@container`、`dvh`、`light-dark()`、`oklch()`、`accent-color`、`scrollbar-width` 全部可用；系统深色模式（`gsettings color-scheme prefer-dark`）能被 WebKit 正确感知；中文字形正常无豆腐块；850 / 1024 / 1280 三档窗口宽度均无横向溢出（`scrollWidth == innerWidth`）；原生标题栏下 `--mp-titlebar-height` 恒为 0，引导页与遮罩层对齐正确。
   - **未覆盖**：X11 会话未实测；托盘图标在未装 AppIndicator 扩展的 GNOME 上是否可见未实测；真机 Portal 屏幕捕获授权弹窗未实测。
-- **Linux 便携包与更新**：`build-windows.yml` 发布成功后自动调用 `build-linux.yml`，将同一提交构建的 `MaaPetit-*-linux-x86_64.tar.gz` 附加到该 GitHub Release。解压后运行 `./MaaPetit.sh`。客户端的「检查更新」仍只比对版本，不提供下载或安装入口（见 `client/src/services/updateService.ts` 的 `platformHasInstallableUpdate()`）。
+- **Linux 发行范围**：上述 Linux 控制器为开发选项，本次个人版仅发布 Windows x64 便携包。
 - **Wayland 下全局快捷键不可靠**：`tauri-plugin-global-shortcut` 的 Linux 实现是 X11 `XGrabKey`，抓不到 Wayland 原生窗口的按键，注册会「成功」但按下去没反应。后端启动时会把会话类型注入 `window.__MAAPETIT_SESSION__`，设置页据此在 Wayland 会话下给出提示，建议改用应用内按钮或托盘菜单。鼠标侧键/中键仅 Windows 可用（`set_mouse_hotkeys` 整体在 `#[cfg(windows)]` 内）。
-- 控制器选型、Flatpak 启动器配合 Gamescope 包装以及 Portal 权限排错见[连接、画面与 HDR](../manual/connection.md#linuxgnome-wayland连接与验证)与[常见问题与排障](../manual/faq.md#linuxgnome-wayland常见问题)。
+- 控制器选型、Flatpak 启动器配合 Gamescope 包装以及 Portal 权限排错见[连接、画面与 HDR](../manual/connection.md#linuxgnome-wayland连接与验证)与[常见问题与排障](../manual/faq.md)。
 
 ## 使用 `scripts/build.ps1` 构建
 
@@ -187,6 +193,29 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Action Build
 
 `resource/model/ocr/` 下的 PP-OCRv6 small 模型（`det.onnx`、`rec.onnx`）与字符字典（`keys.txt`）取自 `MaaCommonAssets`，由 `build/resource-models.lock.json` 锁定精确字节大小和 SHA-256。更换或微调 OCR 模型时，须同步更新 `build/resource-models.lock.json` 的来源、大小、哈希值以及根目录 `THIRD_PARTY_NOTICES.md`。
 
+### 内置模型转换与校验（`scripts/optimize_onnx_models.py`）
+
+`resource/model/` 下的 6 个 ONNX 模型统一使用 Opset >= 13 与 FP16-B 权重存储（FP16 权重 + 图内 `Cast(to=FLOAT)`，计算与输入输出保持 FP32）。更换或重新导出模型后，在仓库根目录执行：
+
+```bash
+uv sync
+uv run python scripts/optimize_onnx_models.py --in-place --update-lock
+uv run python scripts/optimize_onnx_models.py --check
+```
+
+`--check` 校验 Opset、FP32 输入输出、`Conv.kernel_shape`、FP16-B 的 `Cast` 完整性以及转换幂等性；全部 `PASS` 后再提交模型与 `build/resource-models.lock.json`。`--validate-runtime` 需要当前环境存在可用的 ONNX Runtime 或 `cv2.dnn` 后端，否则判定失败。
+
+## 完整性清单与签名（integrity-manifest）
+
+正式打包（scripts/release.py、scripts/release_macos.py、scripts/package_linux.py）会在 staging 目录生成 integrity-manifest.json，记录 Tier 1（启动与跑任务前必算 SHA-256 的核心文件）、Tier 2（其余静态出厂文件）以及防注入的 watched_dirs，随后用 Ed25519 私钥签出 integrity-manifest.sig。客户端离线验签，只提示、不阻断启动或任务。
+
+- 签名需要 OpenSSL 3：脚本依次尝试 OPENSSL_BIN、openssl、/opt/homebrew/opt/openssl@3/bin/openssl 等路径；macOS 自带的 LibreSSL 不支持 Ed25519 的 pkeyutl -rawin。
+- 首次发版前生成一次密钥对：openssl genpkey -algorithm ED25519 -out integrity_private.pem，再从 openssl pkey -in integrity_private.pem -pubout -outform DER 的输出取最后 32 字节公钥，填入 client/src-tauri/crates/maapetit-core/src/integrity.rs 的公钥常量；私钥全文存入 GitHub Actions Secret INTEGRITY_SIGNING_KEY。
+- 未配置 secret 时打包脚本跳过签名并打印警告，构建不会失败；公钥仍为全 0 占位时，客户端会把发布包判为 unofficial_build。上游仓库正式发版工作流已默认启用 MAAPETIT_REQUIRE_INTEGRITY_SIGNATURE=1，缺签名会直接失败（本地或 fork 构建未设置时跳过签名并告警）。
+- 校验覆盖清单内文件与 watched_dirs：tasks/、options/、resource/pipeline/、resource/platforms/、maapetit/、dist/ 为递归扫描，python/ 与 site-packages/ 仅非递归扫描启动/路径钩子；config/、cache/、logs/、debug/、debug_exports/、assets/、exports/ 等运行时目录不参与。复制嵌入式 runtime 时会剔除 .pyc 缓存；staging 中已存在的裸 .pyc/.pyo 仍会纳入清单与校验，校验仅忽略 __pycache__/ 与 .pdb。清单绑定 platform 与 client_version，本地离线校验无法识别同 client_version 回滚到旧官方包。
+- 签名自检与边界：配置 INTEGRITY_SIGNING_KEY 时，打包脚本会派生公钥并与 integrity.rs 中的 OFFICIAL_PUBLIC_KEY 比对，全 0 占位或不匹配时直接中止构建；Windows 的 Uninstall.exe 列入忽略名单，macOS 的 Contents/MacOS/MaaPetit 位于 Contents/Resources/runtime 之外，由 Apple Bundle codesign 与公证覆盖。
+- 本地调试构建（debug_assertions）显示 dev_build，不参与官方签名判定。
+
 ## 许可证收集与目标机器环境
 
 - **许可证自动归档**：打包脚本在生成运行包时，会完整保留嵌入式 Python 及各 wheel 自带的 `*.dist-info` 许可文件、MaaFramework SDK 许可证、`licenses/` 目录与 `THIRD_PARTY_NOTICES.md`，并自动扫描已安装的前端 npm 包以及本次构建用到的 Rust crates 许可文件，统一写入运行包的 `licenses/dependencies/` 目录及清单文件。
@@ -199,14 +228,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Action Build
 - 运行 `python scripts/release.py check` 或打包流程时，脚本会自动排除 `node_modules`、`target`、`dist`、`__pycache__` 等生成物，并按 `LOCAL_HELPER_PATTERNS` 过滤开发者个人本地 AI 工具目录或临时规则文件（公开给用户使用的 `ai/` 目录除外），在 `.build/source-files.txt` 输出最终纳入校验和公开的文件列表供核对。
 - MaaPetit 自身源码采用 **AGPL-3.0-only** 许可证发布，全文见仓库根目录 `LICENSE`，上游框架（MXU、MaaFramework 等）许可原文保存在 `licenses/`。游戏相关视觉素材与 PP-OCRv6 模型的许可独立于代码许可证，详见 `THIRD_PARTY_NOTICES.md`。
 
-## NSIS 3 传统安装包与静默更新
+## 个人版便携分发
 
-`./scripts/build.ps1 -Action Package -InstallerMode Required` 要求 NSIS 3，`Auto`（默认）在编译器可用时生成安装器，不可用时明确跳过；`Skip` 仅构建 ZIP。对应 Python 参数为 `python scripts/release.py package --installer auto|required|skip`。
+前往个人版发布页下载 Windows x64 便携 ZIP，核对 SHA-256 后解压至独立目录。个人版发布流程不生成安装器或增量包，也没有后台软件更新。
 
-> 卸载使用安装时生成的静态文件白名单。软件内 ZIP 或增量更新新增的文件可能在卸载后残留，这是为避免误删用户文件的安全取舍。
-
-已有 ZIP 或干净 staged 目录可单独编包：`python scripts/release.py installer --input artifacts/MaaPetit-v<版本>-win-x86_64.zip`。编译器按 `MAAPETIT_MAKENSIS`、PATH、`NSISDIR`、Program Files 与 `.build/nsis/*/makensis.exe` 查找，脚本不会安装全局软件。GitHub Actions Windows 2022 使用 `Auto`：找到 NSIS 时记录版本并构建安装器，未找到时跳过可选安装器；发布时安装器一并进入 SHA256SUMS 校验。
-
-安装器使用每用户权限，默认目录为 `%LOCALAPPDATA%\Programs\MaaPetit`；拒绝磁盘根目录、Temp、Program Files 与 Windows 目录。覆盖升级保留 `config/`、`cache/`、`logs/`、`debug/`，卸载默认也保留用户数据（静默 `/S` 不删除用户数据）。安装前须关闭 MaaPetit；安装向导支持简体中文与英文。
-
-自动更新默认每 30 分钟静默检查并下载，可在设置中关闭或选择 15/30/60/360 分钟。顶栏进度环只展示下载状态，就绪后变为下载箭头；点击箭头且无任务运行时才应用并重启。软件内更新始终优先 ZIP/增量补丁，不能把 setup.exe 当成补丁。升级后交互启动显示本次更新日志；首次安装与无人值守自启动不会弹出。
+如开发者本地使用保留的安装器工具，卸载由静态文件白名单约束，默认保留用户数据。个人版发布流程不调用此工具。

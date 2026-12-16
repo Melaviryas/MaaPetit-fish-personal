@@ -1,8 +1,8 @@
 export type Value = number | string | boolean;
 export type Values = Record<string,Value>;
 export const modes:Record<string,string> = {
-  fishing_spot:'定点自动钓鱼', fishing_coastal:'海岸巡逻', fishing_inland_lake:'鱼塘巡逻',
-  fishing_bazaar_bridge:'星空街市绕桥', fishing_summit:'直线折返', fishing_summit_right:'直线折返（右线单侧）', fishing_ring:'环岛循环（实验）'
+  fishing_coastal:'海岸巡逻', fishing_inland_lake:'鱼塘巡逻',
+  fishing_bazaar_bridge:'星空街市绕桥', fishing_summit:'直线折返', fishing_ring:'环岛（实验）'
 };
 export const foldRoute = (mode:string) => mode==='fishing_summit'||mode==='fishing_summit_right';
 export const routePresets = [
@@ -23,7 +23,7 @@ export function fields(mode:string,advanced:boolean):Field[]{
  const result:Field[]=[];
  if(advanced){
    result.push(['bite_timeout','等待咬钩超时（秒）',pond?20:18,8,40],['reel_timeout','收竿超时（秒）',45,15,60]);
-   if(pond)result.push(['confidence','普通鱼影置信度（%）',30,10,90],['candidate','最大鱼影候选距离（px）',560,50,1200],['normal','常规抛竿距离（px）',marked?380:355,50,900],
+   if(pond)result.push(['confidence','普通鱼影置信度（%）',summit?30:35,10,90],['candidate','最大鱼影候选距离（px）',560,50,1200],['normal','常规抛竿距离（px）',marked?380:355,50,900],
     ['side','侧方抛竿距离（px）',marked?430:395,50,900],['lower','下方抛竿距离（px）',520,50,900],
     ['max_shore','最大靠岸位移（px）',220,10,400],['max_offset','最大偏离白线距离（px）',290,50,450]);
    if(summit)result.push(['bank_margin','距横向小路最小间隔（px）',30,10,90],['center_px','居中容差（px）',32,15,55],['heading','方向容差（°）',8,3,18],
@@ -52,6 +52,7 @@ export function fields(mode:string,advanced:boolean):Field[]{
    if(!summit)result.push(['align_camera','自动调整镜头',true]);
  }else result.push(['avoid_competition','避免与其他玩家抢鱼',true]);
 
+ if(summit&&!advanced)result.push(['line_model','路线分割模型','v7',{v7:'v7',v6:'v6',v4:'v4'}]);
  if(ring) return result.filter(([k])=>!['warn_px','slow_px','turn_px','turn_retry','max_offset','max_shore'].includes(k)).map((f):Field=>f[0]==='frames'?[f[0],'单线与转角确认帧数',3,2,10]:f);
  return result;
 }
@@ -118,6 +119,23 @@ export function params(mode:string,id:string){
    enable_sprint:g.speed!=='walk',always_sprint:g.speed==='fast'};
 }
 
+// Preserve the beta.8 PI's defaults and nested option values. These are
+// the only additional keys the personal UI owns on native actions.
+export const nativeModes=new Set(['fishing_coastal','fishing_bazaar_bridge','fishing_inland_lake']);
+export function nativeOptionPage(key:string){
+ if(/_(MaxCatches|CustomStop|NoCatchStop|IntervalNotify|AutoEat|RecordHarvest|AutoRadiantScreenshot|AutoClaimFootprints|SunHours)$/.test(key))return 0;
+ if(/_(LineModel)$/.test(key))return 2;
+ return 1;
+}
+export function runtimeOverrides(mode:string,id:string):Values{
+ const p:Values=params(mode,id);
+ if(!nativeModes.has(mode))return p;
+ const keys=['fish_personal','fish_debug','trace_frames','failure_images','annotate_images','bite_timeout','reel_timeout'];
+ if(mode==='fishing_coastal')keys.push('coast_offset_px','recoveries','allow_start_map_return');
+ if(mode==='fishing_inland_lake')keys.push('approach_shore','align_camera','confidence','candidate','normal','side','lower','max_shore','max_offset');
+ return Object.fromEntries(keys.map(k=>[k,p[k]]));
+}
+
 export function firstRunOverlay(app:{
  fishingOverlay:{enabled:boolean};
  setFishingOverlay:(patch:{enabled:boolean})=>void;
@@ -127,20 +145,24 @@ export function firstRunOverlay(app:{
 }
 
 export function supportsTest(mode:string,test:string){
- if(!isFish(mode))return false;
- if(test==='inspect')return true;
- if(mode==='fishing_ring')return test==='route';
- return foldRoute(mode)&&['route','roundtrip','endpoint'].includes(test);
+ return isFish(mode)&&(test==='inspect'||test==='route');
+}
+
+// Tests and calibration retain the controller's key map and capture settings.
+// Strip the fishing task itself: only their explicit helper entry may execute.
+export function retainedOverrides(overrides:Record<string, unknown>[], entry:string) {
+  return overrides.map(item => Object.fromEntries(Object.entries(item).filter(([key]) => key !== entry)))
+    .filter(item => Object.keys(item).length);
 }
 
 // Bind one immutable settings snapshot to both the pipeline and its diagnostic
 // record. The ID exists before any callbacks from an older run can arrive.
 export function prepareFishRun(mode:string,id:string,test?:string):Values {
  const run_id=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
- const base={...params(mode,id),mode,run_id};
+ const base={...runtimeOverrides(mode,id),mode,run_id};
  if(!test)return base;
  if(!supportsTest(mode,test))throw Error('当前方案不支持该测试');
  return {...base,test_mode:test,record_harvest:false,auto_radiant_screenshot:false,auto_claim_footprints:false,
-  auto_eat:false,max_catches:0,custom_stop:true,custom_target_catches:0,custom_max_duration_minutes:15,
-  no_catch_stop_minutes:0,route_end_mode:'turnaround',approach_shore:false};
+  auto_eat:false,max_catches:0,custom_stop:true,custom_target_catches:0,patrol_only:test==="route",live_inspect:test==="inspect",custom_max_duration_minutes:10,
+  no_catch_stop_minutes:0,...(foldRoute(mode)?{route_end_mode:'turnaround'}:{}),approach_shore:false};
 }

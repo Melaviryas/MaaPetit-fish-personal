@@ -1,4 +1,0 @@
-项目名称：MaaPetit-fish-personal
-当前版本：v0.5.4
-上游 GitHub：https://github.com/architect9331/MaaPetit
-个人版 GitHub：https://github.com/Melaviryas/MaaPetit-fish-personal

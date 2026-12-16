@@ -1,3 +1,8 @@
+import {OptionEditor} from '@/components/OptionEditor';
+import {nativeModes,nativeOptionPage} from '@/utils/fishPersonal';
+import {getTaskDocsPath,openDocsPage} from '@/utils/docsLinks';
+import {taskStartService,type TaskStartOptions} from '@/services/taskStartService';
+import {CircleAlert} from 'lucide-react';
 import {useState,useEffect} from 'react';
 import {Plus,Download,Upload,RotateCcw,ArrowUp,ArrowDown,Pencil,Copy,Trash2,Map as MapIcon,X,ChevronDown,ChevronRight,CircleHelp,AppWindow} from 'lucide-react';
 import {toast} from 'sonner';
@@ -128,9 +133,14 @@ export function FishWorkspace(){
  }
  const status=running?(paused?'已暂停':'正在运行'):'停止';
  const fixed=spot&&(g.cast_strategy==='fixed'||!g.auto_aim);
- function write(key:string,obj:Values){save(key,obj);refresh(n=>n+1)}
+ function write(key:string,obj:Values){
+   save(key,obj);
+   // The native scheduler reads the desktop configuration, not WebView storage.
+   if(inst)store().updateInstance(inst.id,{selectedTasks:[...inst.selectedTasks]});
+   refresh(n=>n+1);
+ }
  function set(k:string,v:Value){if(!page)write('common',{...g,[k]:v});else write(id,{...s,[k]:v})}
- function add(m:string,name:string,values:Values={},blankId?:string){
+ function add(m:string,name:string,values:Values={},blankId?:string,original?:SavedTask['optionValues']){
    if(store().instances.some(x=>x.isRunning))return;
    const def=pi?.task.find(t=>t.name===m);
    if(m&&!def){toast.error('当前资源中没有该钓鱼任务');return}
@@ -138,7 +148,8 @@ export function FishWorkspace(){
    if(def){
      const taskId=generateId();
      save(taskId,specific(m,values));
-     const optionValues=initializeAllOptionValues(def.option||[],pi?.option||{});
+     const source=Object.fromEntries(Object.entries(original||{}).filter(([k])=>!!pi?.option?.[k]));
+     const optionValues=initializeAllOptionValues(def.option||[],pi?.option||{},structuredClone(source));
      store().updateInstance(key,{selectedTasks:[{id:taskId,taskName:m,enabled:true,optionValues,expanded:true}]});
    }
    store().setActiveInstance(key);open('');return key;
@@ -153,7 +164,7 @@ export function FishWorkspace(){
    if(preActions?.length||tasks.length!==1||!isFish(tasks[0].taskName)||selectedTasks.some(t=>!isFish(t.taskName)&&t.taskName!=='close_game'))
     throw Error('仅支持单个钓鱼任务，不能导入其他任务或前置程序。');
    const item=tasks[0];
-   add(item.taskName,result.tabName||modes[item.taskName],personal||legacy(item));
+   add(item.taskName,result.tabName||modes[item.taskName],personal||legacy(item),undefined,item.optionValues);
    toast.success('已导入独立方案，通用设置保持不变。实际模式：'+modes[item.taskName]);
   }catch(e){toast.error(e instanceof Error&&e.message.includes('仅支持')?e.message:'导入失败，请检查项目名、版本和文件格式。')}
  }
@@ -162,6 +173,14 @@ export function FishWorkspace(){
    save(id,s);
    (file?exportFileWithToast:exportWithToast)({...inst,selectedTasks:[task],preActions:[]},'MaaPetit','MaaPetit · '+inst.name,'',{success:'方案已导出',failed:'导出失败'},pi?.option);
    open('');
+ }
+ const native=nativeModes.has(mode);
+ const nativeKeys=pi?.task.find(t=>t.name===mode)?.option??[];
+ const visibleKeys=nativeKeys.filter(k=>nativeOptionPage(k)===page);
+ async function calibrate(calibration:NonNullable<TaskStartOptions['calibration']>){
+   if(running||!inst)return;
+   if(!confirm(calibration==='clear_cast_aim_cache'?'确认清除独立瞄准标定缓存？':'此操作将控制游戏角色执行标定，请先确认站位并准备好鱼竿。'))return;
+   if(await taskStartService.start(inst,{calibration})==='failed')toast.error('标定操作未能启动，请检查连接。');
  }
  const group:Field[]=[];
  {
@@ -175,10 +194,25 @@ export function FishWorkspace(){
  }
  group.push(['auto_eat','饥饿值为 0 时自动吃食物',true],['record_harvest','统计钓获鱼类名称',true],['auto_radiant_screenshot','焕彩鱼获自动截图（实验功能）',false]);
  group.push(['auto_claim_footprints','自动领取络米足迹',false]);
- const current=page?fields(mode,page===2):group;
+ const current=!native?(page?fields(mode,page===2):group):
+   page===0?[]:fields(mode,page===2).filter(([k])=>!['auto_recover','pier_bypass_mode','route_end_mode','avoid_competition'].includes(k));
  function toggle(k:string,v:boolean,label:string){return <button type="button" role="switch" aria-label={label} aria-checked={v} onClick={()=>set(k,!v)} className="inline-flex items-center gap-2"><SwitchTrack checked={v}/></button>}
  function reset(full:boolean){
    const out={...s};for(const [k,,v] of current)out[k]=v;
+   if(native&&task&&inst&&pi?.option){
+     const keys=full?nativeKeys:visibleKeys;
+     const resetKeys=new Set<string>();
+     function walk(k:string){
+       if(resetKeys.has(k))return;
+       resetKeys.add(k);
+       const def=pi?.option?.[k];
+       if(def&&'cases' in def)def.cases?.forEach(c=>c.option?.forEach(walk));
+     }
+     keys.forEach(walk);
+     const keep=Object.fromEntries(Object.entries(task.optionValues).filter(([k])=>!resetKeys.has(k)));
+     const optionValues=initializeAllOptionValues(nativeKeys,pi.option,keep);
+     store().updateInstance(inst.id,{selectedTasks:inst.selectedTasks.map(t=>t.id===id?{...t,optionValues}:t)});
+   }
    write(id,full?specific(mode):out);open('');
  }
  function importDefaults(){
@@ -189,7 +223,7 @@ export function FishWorkspace(){
  const sectionStart:Record<string,string>=page===2?{bite_timeout:'咬钩与收竿',confidence:'鱼影识别与筛选',normal:'抛竿距离',max_shore:'主动靠岸与主路定位',warn_px:'终点预判与转身',gap:'断线与卡住保护',settle:'钓后回中与对侧复查'}:
   page===1?{line_count:'路线与标记',station_wait:'停车与路线执行'}:{auto_eat:'自动化与统计'};
  const sections:[string,Field[]][]=[];
- for(const field of current.filter(([k])=>!(k==='cast_hold'&&!fixed||k==='skip_empty'&&fixed||k==='recoveries'&&!s.auto_recover))){
+ for(const field of current.filter(([k])=>!(k==='cast_hold'&&!fixed||k==='skip_empty'&&fixed))){
    if(sectionStart[field[0]]||!sections.length)sections.push([sectionStart[field[0]]||(page===0?'钓鱼策略':'任务行为'),[]]);
    sections[sections.length-1][1].push(field);
  }
@@ -233,7 +267,7 @@ export function FishWorkspace(){
   </div>})}
    {inst&&!running&&<div className="sticky bottom-0 z-10 flex flex-wrap gap-1 py-2 bg-bg-panel border-t border-border">
     <button title="重命名" className={btn} onClick={()=>{setTitle(inst.name);open('重命名')}}><Pencil size={14}/>重命名</button>
-    <button title="复制" className="mp-icon-btn" onClick={()=>add(mode,inst.name+' 副本',s)}><Copy size={14}/></button>
+    <button title="复制" className="mp-icon-btn" onClick={()=>add(mode,inst.name+' 副本',s,undefined,task?.optionValues)}><Copy size={14}/></button>
     <button title="上移" className="mp-icon-btn" disabled={position<=0} onClick={()=>move(-1)}><ArrowUp size={14}/></button>
     <button title="下移" className="mp-icon-btn" disabled={position===list.length-1} onClick={()=>move(1)}><ArrowDown size={14}/></button>
     <button title="删除" className="mp-icon-btn" onClick={()=>open('删除方案')}><Trash2 size={14}/></button>
@@ -243,7 +277,8 @@ export function FishWorkspace(){
  {!task?<div className="m-auto space-y-4"><b>选择钓鱼模式</b>{newOptions(inst?.id)}</div>:<>
  <div className="px-5 pt-4 border-b border-border" style={{paddingLeft:'var(--pond-inset,1.25rem)'}}>
  <div className="flex items-center gap-2"><img src={GAME_ICONS.fish} className="w-8 h-8"/><b className="text-base truncate">{inst.name}</b><span className="text-accent">{status}</span>
- <button className={btn+' ml-auto'} onClick={()=>open('使用说明')}><CircleHelp size={14}/>使用说明</button>
+ <button className={btn+' ml-auto'} title="！这是原版 MaaPetit 的教程，部分操作或设置可能与当前个人分支不同。" onClick={()=>void openDocsPage(getTaskDocsPath(mode),store().language)}><CircleAlert size={14}/>原版教程文档</button>
+ <button className={btn} onClick={()=>open('使用说明')}><CircleHelp size={14}/>使用说明</button>
  {summit&&<><span className="h-5 border-l border-border"/><button className={btn} onClick={()=>open('示意图')}><MapIcon size={14}/>示意图</button></>}
  {(summit||mode==='fishing_ring'||mode==='fishing_inland_lake')&&<><span className="h-5 border-l border-border"/><button className={btn} aria-pressed={preview===id}
   onClick={()=>setPreview(preview===id?'':id)}><AppWindow size={14}/>{preview===id?'关闭预览':'检测预览'}</button></>}</div>
@@ -251,7 +286,16 @@ export function FishWorkspace(){
  <div className="flex gap-5">{['通用设置','方案设置','高级参数'].map((t,i)=><button key={t} className={'py-2 border-b-2 '+(i===page?'text-accent border-accent font-semibold':'border-transparent text-text-secondary')} onClick={()=>setPage(i)}>{t}</button>)}</div></div>
  <div key={id+page} style={{paddingLeft:'var(--pond-inset,1.25rem)'}} className="overflow-y-auto flex-1 min-h-0 p-5 pt-3">
  <fieldset disabled={!!running} className="min-w-0">
- {!page&&<><Section label="任务停止条件与通知 · 全部方案共享" scope="common">
+ {native&&visibleKeys.length>0&&<Section scope={mode+':'+page} label={['停止条件与自动化','方案行为','视觉模型'][page]}>
+  {visibleKeys.map(k=><OptionEditor key={k} instanceId={inst.id} taskId={id} optionKey={k} value={task.optionValues[k]} disabled={!!running}/>)}
+ </Section>}
+ {page===2&&native&&!bridge&&<Section label="独立瞄准 · 实验标定" scope={mode}>
+   <div className="flex gap-2 py-2">
+    <button className={btn} onClick={()=>void calibrate(mode==='fishing_coastal'?'cast_aim_calibration_coastal':'cast_aim_calibration_pond')}>{mode==='fishing_coastal'?'海岸标定':'鱼塘标定'}</button>
+    <button className={btn} onClick={()=>void calibrate('clear_cast_aim_cache')}>清除标定缓存</button>
+   </div><p className="text-xs text-text-muted">标定为独立操作，不会作为自动流方案保存。标定前请确认游戏站位。</p>
+ </Section>}
+ {!native&&!page&&<><Section label="任务停止条件与通知 · 个人路线共享"  scope="common">
  {limits.map(([key,label,,word])=><div className={row} key={key}><span className="flex-1">{label}</span><Numeric value={Number(g[key])} min={1} max={key==='idle'?999:9999} disabled={!!g[key+'Off']} onChange={n=>set(key,n)}/>{word}{toggle(key+'Off',!!g[key+'Off'],label+word)}</div>)}
  </Section><Section label="异常恢复" scope="common">
  <div className={row}><span className="flex-1">异常暂停后自动重启巡逻</span>{toggle('retry_navigation',!!g.retry_navigation,'异常暂停后自动重启巡逻')}</div>
@@ -262,7 +306,7 @@ export function FishWorkspace(){
    action={label==='路线与标记'?<button type="button" className={btn} onClick={()=>open('标记')}>标记</button>:undefined}>
    {items.map(renderField)}
  </Section>)}
- {!page&&<Section label="星球日照设置" scope="common">
+ {!native&&!page&&<Section label="星球日照设置" scope="common">
    {(['sunrise','sunset'] as const).map(key=>{
       const rise=Number(String(g.sunrise).slice(0,2)), sunset=Number(String(g.sunset).slice(0,2));
       return <label key={key} className={row}>{key==='sunrise'?'日出时间':'日落时间'}
@@ -275,7 +319,7 @@ export function FishWorkspace(){
    <p className="text-xs mt-1 text-text-muted">请与气象钟当前生效的时间保持一致。游戏内修改于次日 06:00 后生效。</p>
  </Section>}
  {page===2&&summit&&<p className="text-xs text-text-muted pt-4">按 1280 × 720 画面计算。步行距离至少比掉头距离大 15 px，预判距离不小于步行距离。预览显示实际生效值。</p>}
- {page>0&&<div className="flex gap-2 pt-5 flex-wrap"><button className={btn} onClick={()=>{if(confirm('仅恢复「'+inst.name+'」当前页的默认值？其他方案与通用设置不变。'))reset(false)}}>恢复当前页默认值</button><button className={btn} onClick={()=>open('恢复当前方案默认值')}>恢复当前方案默认值</button></div>}
+ {(native||page>0)&&<div className="flex gap-2 pt-5 flex-wrap"><button className={btn} onClick={()=>{if(confirm('仅恢复「'+inst.name+'」当前页的默认值？其他方案不变。'))reset(false)}}>恢复当前页默认值</button><button className={btn} onClick={()=>open('恢复当前方案默认值')}>恢复当前方案默认值</button></div>}
  </fieldset></div></>}</section></div>
  <FishingLogs open={logsOpen} toggle={toggleLogs}/>
  {modal&&<div className="fixed inset-0 bg-black/40 z-[200] flex items-center justify-center" onClick={()=>open('')}>
@@ -285,7 +329,7 @@ export function FishWorkspace(){
  modal==='使用说明'?<p className="whitespace-pre-wrap max-w-md leading-7">{help[mode]}</p>:
  modal==='新建方案'?<><button className={btn+' w-full'} onClick={()=>add('','空白方案')}>空白方案</button>{newOptions()}</>:
  modal==='导入'||modal==='导出'?<div className="flex gap-2">{modal==='导入'&&<button className={btn} onClick={importDefaults}>导入默认方案</button>}{[true,false].map(f=><button key={String(f)} className={btn} onClick={()=>modal==='导入'?void load(f):output(f)}>{f?'TXT 文件':'剪贴板'}</button>)}</div>:
- <>{modal==='重命名'?<input autoFocus className={input} value={title} onChange={e=>setTitle(e.target.value)}/>:<p>{modal==='恢复当前方案默认值'?'仅恢复「'+inst.name+'」的方案设置和高级参数？其他方案与通用设置不变。':'确认'+modal+'「'+inst.name+'」？'}</p>}
+ <>{modal==='重命名'?<input autoFocus className={input} value={title} onChange={e=>setTitle(e.target.value)}/>:<p>{modal==='恢复当前方案默认值'?'仅恢复「'+inst.name+'」的设置？其他方案与共享设置不变。':'确认'+modal+'「'+inst.name+'」？'}</p>}
  <button className={btn+' mp-btn-primary'} disabled={modal==='重命名'&&!title.trim()} onClick={()=>{if(modal==='重命名')store().renameInstance(inst.id,title.trim());else if(modal==='删除方案')store().removeInstance(inst.id);else reset(true);open('')}}>确认</button></>}
  </div></div>}
  </div>;

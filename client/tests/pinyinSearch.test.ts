@@ -1,15 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pinyin } from 'pinyin-pro';
-import { CROP_CATALOG } from '@/utils/cropPlanting';
-import { CUISINE_RECIPES, filterRecipes } from '@/utils/cuisineRecipes';
-import { FLOWER_FAMILIES, getFamilyColorTiers, getFlowerIconName } from '@/utils/flowerHybrid';
-import { matchesHandbookQuery } from '@/utils/handbook';
-import { creatures, filterCreatures, type CreatureFilters } from '@/utils/handbookCreatures';
-import { filterNeighbors, neighbors } from '@/utils/handbookNeighbors';
-import { filterIslets, islets, starItems } from '@/utils/handbookStarsea';
-import { MATERIAL_PRICES, searchMaterials } from '@/utils/materialPrices';
-import { matchesPinyinQuery, matchesPinyinText } from '@/utils/pinyinSearch';
-import { filterClientItems } from '@/components/aggregator/aggregatorUtils';
+import { matchesHandbookQuery } from '@/utils/fishingNames';
+import { isPinyinSearchQuery, matchesPinyinQuery, matchesPinyinText } from '@/utils/pinyinSearch';
 
 describe('pinyinSearch core matching', () => {
   it('supports initials, full pinyin, partial syllable prefix, spaced pinyin, and mixed Chinese+pinyin', () => {
@@ -63,73 +55,8 @@ describe('pinyinSearch core matching', () => {
     expect(matchesPinyinQuery('', '时鱼汤')).toBe(true);
   });
 
-  it('covers 100% of CJK characters across all handbook catalogs with valid pinyin', () => {
-    const texts = [
-      ...creatures.flatMap((c) => [c.names['zh-CN'], c.names['zh-TW']]),
-      ...CUISINE_RECIPES.map((r) => r.name),
-      ...FLOWER_FAMILIES.flatMap(({ id }) => getFamilyColorTiers(id).map(({ color }) => getFlowerIconName(id, color))),
-      ...CROP_CATALOG.flatMap((c) => [c.name, ...c.fruits.map((f) => f.name)]),
-      ...neighbors.flatMap((n) => [n.names['zh-CN'], n.names['zh-TW'], n.nickname, ...n.hobbies]),
-      ...islets.flatMap((i) => [i.names['zh-CN'], i.names['zh-TW']]),
-      ...Object.values(starItems).flatMap((item) => [item['zh-CN'], item['zh-TW']]),
-      ...MATERIAL_PRICES.map((m) => m.name),
-    ];
-
-    const missing: string[] = [];
-    const seen = new Set<string>();
-    for (const text of texts) {
-      for (const ch of text) {
-        if (!/[\u3400-\u9fff]/.test(ch) || seen.has(ch)) continue;
-        seen.add(ch);
-        const py = pinyin(ch, { toneType: 'none', v: true });
-        if (!/^[a-z]+$/.test(py)) missing.push(ch);
-      }
-    }
-    expect(missing).toEqual([]);
-  });
-});
-
-describe('pinyin search integration across handbooks and query surfaces', () => {
-  it('filters creatures by initials, full pinyin, and rare Hanzi initials', () => {
-    const base: CreatureFilters = {
-      area: 'all',
-      query: 'hwcq',
-      kind: 'fish',
-      progress: 'all',
-      season: 'any',
-      time: 'any',
-      weather: 'any',
-      rank: 'any',
-    };
-    expect(filterCreatures(base, new Set()).map((c) => c.id)).toContain('41009'); // 红纹刺鳅
-    expect(filterCreatures({ ...base, query: 'hongwenciqiu' }, new Set()).map((c) => c.id)).toContain('41009');
-    expect(filterCreatures({ ...base, query: 'mgd' }, new Set()).map((c) => c.id)).toContain('41010'); // 玫瑰鿕
-    expect(filterCreatures({ ...base, query: 'dcb' }, new Set()).map((c) => c.id)).toContain('41022'); // 倒刺䰾 (zh-TW)
-  });
-
-  it('filters recipes by dish name, buff, ingredient, and neighbor source initials', () => {
-    expect(filterRecipes({ query: 'syt' }).map((r) => r.name)).toContain('时鱼汤');
-    expect(filterRecipes({ query: 'hxhgc' }).map((r) => r.name)).toContain('和煦花果茶');
-    expect(filterRecipes({ query: 'dyzl' }).length).toBeGreaterThan(0); // 钓鱼之力
-    expect(filterRecipes({ query: 'yg' }).length).toBeGreaterThan(0); // 云果
-  });
-
-  it('filters neighbors, starsea islets, flowers, crops, materials, and aggregator items by pinyin initials', () => {
-    expect(filterNeighbors('yg', 'all', new Set()).map((n) => n.id)).toEqual(['yunguo']); // 仅云果，不误匹配萨飞里的「钓鱼高手」
-    expect(filterNeighbors('qk', 'all', new Set()).length).toBeGreaterThan(0); // 敲矿
-    expect(filterNeighbors('dy', 'all', new Set()).length).toBeGreaterThan(0); // 钓鱼
-    expect(filterIslets('hexia-h83', 'hky').map((i) => i.id)).toContain('ashen-ore'); // 灰矿屿
-    expect(filterIslets('encounter', 'bk').map((i) => i.id)).toContain('duskshore'); // 贝壳
-    expect(matchesHandbookQuery('hryj', '黑绒月季')).toBe(true);
-    expect(matchesHandbookQuery('xm', '小麦')).toBe(true);
-    expect(searchMaterials('三色jl').map((m) => m.name)).toContain('三色锦鲤');
-
-    const aggItems = [
-      { id: 1, title: '今日高价番茄', crops_data: '番茄:280', author_name: '云果' },
-      { id: 2, title: '普通玉米', crops_data: '玉米:120', author_name: '阿莱' },
-    ];
-    const matchedAgg = filterClientItems('vegetable_price', aggItems as never, { search: 'fq' });
-    expect(matchedAgg).toHaveLength(1);
-    expect(matchedAgg[0].id).toBe(1);
+  it('uses the same search matcher for fishing names and rarity labels', () => {
+    expect(matchesHandbookQuery('hzcq', '红纹刺鳅')).toBe(false);
+    expect(matchesHandbookQuery('hwcq', '红纹刺鳅')).toBe(true);
   });
 });

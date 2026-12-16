@@ -440,7 +440,7 @@ class TestFishingHarvestAndRodEquip(unittest.TestCase):
         import re
 
         root = Path(__file__).resolve().parents[1] / "src" / "maapetit" / "agent" / "action"
-        for rel in ("fishing.py", "coastal_fishing.py", "bazaar_bridge_fishing.py"):
+        for rel in ("inland_lake_fishing.py", "coastal_fishing.py", "bazaar_bridge_fishing.py"):
             src = (root / rel).read_text(encoding="utf-8")
             matches = re.findall(r"find_text\(\s*MULTIPLAYER_VITALITY_EXHAUSTED_KEYWORDS[^)]*\)", src)
             self.assertTrue(matches, f"{rel} missing MULTIPLAYER_VITALITY_EXHAUSTED_KEYWORDS find_text call")
@@ -450,16 +450,20 @@ class TestFishingHarvestAndRodEquip(unittest.TestCase):
 
 class TestCoastalCastStrategyOption(unittest.TestCase):
     def test_normalize_and_resolve_cast_strategy(self) -> None:
-        self.assertEqual(DEFAULT_COASTAL_CAST_STRATEGY, "flick_cast")
+        self.assertEqual(DEFAULT_COASTAL_CAST_STRATEGY, "center_recheck")
         self.assertIn("flick_cast", COASTAL_CAST_STRATEGY_SPECS)
         self.assertIn("center_recheck", COASTAL_CAST_STRATEGY_SPECS)
-        self.assertEqual(list(COASTAL_CAST_STRATEGY_SPECS), ["flick_cast", "center_recheck"])
+        self.assertEqual(
+            list(COASTAL_CAST_STRATEGY_SPECS),
+            ["center_recheck", "flick_cast", "independent_reticle"],
+        )
 
-        self.assertEqual(normalize_coastal_cast_strategy(None), "flick_cast")
-        self.assertEqual(normalize_coastal_cast_strategy(""), "flick_cast")
-        self.assertEqual(normalize_coastal_cast_strategy("unknown"), "flick_cast")
-        self.assertEqual(normalize_coastal_cast_strategy(" CLASSIC "), "flick_cast")
+        self.assertEqual(normalize_coastal_cast_strategy(None), "center_recheck")
+        self.assertEqual(normalize_coastal_cast_strategy(""), "center_recheck")
+        self.assertEqual(normalize_coastal_cast_strategy("unknown"), "center_recheck")
+        self.assertEqual(normalize_coastal_cast_strategy(" CLASSIC "), "center_recheck")
         self.assertEqual(normalize_coastal_cast_strategy("Center_Recheck"), "center_recheck")
+        self.assertEqual(normalize_coastal_cast_strategy("FLICK_CAST"), "flick_cast")
 
         flick = resolve_coastal_cast_strategy("flick_cast")
         self.assertTrue(flick.direct_first_move)
@@ -471,10 +475,16 @@ class TestCoastalCastStrategyOption(unittest.TestCase):
         self.assertTrue(recheck.verify_fish_before_release)
         self.assertFalse(recheck.predictive_lead)
 
-        # Previously saved Classic selections now use the same default as new tasks.
-        self.assertEqual(resolve_coastal_cast_strategy("classic"), flick)
+        independent = resolve_coastal_cast_strategy("independent_reticle")
+        self.assertEqual(independent.aim_engine, "independent")
+        self.assertTrue(independent.direct_first_move)
+        self.assertTrue(independent.verify_fish_before_release)
+        self.assertFalse(independent.predictive_lead)
+
+        # Previously saved Classic selections fall back to the stable default.
+        self.assertEqual(resolve_coastal_cast_strategy("classic"), recheck)
         fallback = resolve_coastal_cast_strategy("future_removed_strategy")
-        self.assertEqual(fallback, flick)
+        self.assertEqual(fallback, recheck)
 
     def test_coastal_cast_strategy_config_pipeline_and_i18n_wired(self) -> None:
         import json
@@ -991,36 +1001,6 @@ class TestCoastalOnlineAdaptation(unittest.TestCase):
         self.assertEqual(res_clamp.status, "cancelled")
         self.assertEqual(res_clamp.cancel_reason, "out_of_range")
 
-        # 3. Stationary mode: candidate fails all 6 hex micro-probe offsets (on_target_miss), then sweep hits real fish.
-        bad_cand = _fish(400, 300, dist=180, source="day_neutral")
-        ret_stat = iter([
-            CastReticle("miss", 400, 300, 0.9, 0.4, 8, 50),
-            CastReticle("miss", 442, 300, 0.9, 0.4, 8, 50),
-            CastReticle("miss", 428, 268, 0.9, 0.4, 8, 50),
-            CastReticle("miss", 372, 268, 0.9, 0.4, 8, 50),
-            CastReticle("miss", 358, 300, 0.9, 0.4, 8, 50),
-            CastReticle("miss", 372, 332, 0.9, 0.4, 8, 50),
-            CastReticle("miss", 428, 332, 0.9, 0.4, 8, 50),
-            CastReticle("hit", 320, 300, 0.95, 0.95, 0, 120),
-        ])
-        coastal_stat = SimpleNamespace(detect_cast_reticle=lambda _f, **_kw: next(ret_stat, None))
-        with (
-            patch("maapetit.agent.navigation.controller.relative_camera", return_value=True),
-            patch.object(fv_mod, "set_left_hold", return_value=True),
-            patch("maapetit.agent.task_control.task_time.monotonic", side_effect=lambda: clock[0]),
-        ):
-            res_stat = cv_mod.aim_and_cast_reticle(
-                rt,
-                adapter,
-                coastal_stat,
-                fvision,
-                mode="stationary",
-                initial_target=bad_cand,
-                fish_detector=lambda _f: [bad_cand],
-            )
-        self.assertEqual(res_stat.status, "hit_cast")
-        self.assertEqual(res_stat.rejected_sources, ("day_neutral",))
-
     def test_ema_ocean_tracks_midnight_and_twilight_gaps_without_land_drift(self) -> None:
         if not hasattr(cv_mod.cv2, "cvtColor"):
             self.skipTest("requires real OpenCV runtime")
@@ -1165,54 +1145,6 @@ class TestFishingPerformanceAndReliability(unittest.TestCase):
             self.assertIsNotNone(hit, f"missed bite_icon at scale={scale}")
             self.assertLessEqual(abs(hit.box[0] - 640), 3)
             self.assertLessEqual(abs(hit.box[1] - 280), 3)
-
-    def test_stationary_aim_detects_fish_instead_of_blind_sweep(self) -> None:
-        detected_fish = _fish(780, 300, dist=180, source="primary")
-        detector_calls = 0
-
-        def _fake_detector(_frame):
-            nonlocal detector_calls
-            detector_calls += 1
-            return [detected_fish]
-
-        ret_seq = iter([
-            CastReticle("miss", 620, 300, 0.9, 0.4, 8, 50),
-            CastReticle("hit", 775, 300, 0.95, 0.95, 0, 120),
-        ])
-        coastal = SimpleNamespace(detect_cast_reticle=lambda _f, **_kw: next(ret_seq, None))
-        rt = SimpleNamespace(
-            stopped=False,
-            controller=object(),
-            capture_vertical_scale=1.0,
-            capture=lambda: np.zeros((720, 1280, 3), dtype=np.uint8),
-            sleep=lambda _s: None,
-            find_text=lambda *a, **kw: None,
-            log=lambda *a, **kw: None,
-        )
-        adapter = SimpleNamespace(release=lambda: None, check=lambda: None)
-        fvision = SimpleNamespace(tool_tab_ready=False, rod_action_ready=False)
-        moves: list[tuple[int, int]] = []
-
-        with (
-            patch("maapetit.agent.navigation.controller.relative_camera", side_effect=lambda _c, dx, dy, **_kw: (moves.append((dx, dy)), True)[1]),
-            patch.object(fv_mod, "set_left_hold", return_value=True),
-        ):
-            res = cv_mod.aim_and_cast_reticle(
-                rt,
-                adapter,
-                coastal,
-                fvision,
-                mode="stationary",
-                initial_target=None,
-                fish_detector=_fake_detector,
-            )
-
-        self.assertEqual(res.status, "hit_cast")
-        self.assertGreaterEqual(detector_calls, 1)
-        # Fish is to the RIGHT of reticle (780 > 620), so first move must steer right (dx > 0),
-        # not blindly sweep left (dx < 0).
-        self.assertGreaterEqual(len(moves), 1)
-        self.assertGreater(moves[0][0], 0)
 
     def test_retract_cast_and_wait_polls_until_tool_visible(self) -> None:
         clicks: list[int] = []
@@ -1566,64 +1498,6 @@ class TestFishingPerformanceAndReliability(unittest.TestCase):
         self.assertEqual(len(moves), 1)
         self.assertEqual(fish_calls["n"], 1)  # Did NOT re-scan fish once solid hit arrived.
 
-    def test_coastal_sample_jpeg_metadata_roundtrip_and_ground_truth_events(self) -> None:
-        if not hasattr(cv_mod.cv2, "imencode"):
-            self.skipTest("requires real OpenCV runtime")
-        from maapetit.agent import coastal_samples as cs_mod
-
-        img = np.full((120, 160, 3), (90, 60, 20), dtype=np.uint8)
-        ok, buf = cv_mod.cv2.imencode(".jpg", img, [int(cv_mod.cv2.IMWRITE_JPEG_QUALITY), 85])
-        self.assertTrue(ok)
-        raw_jpg = buf.tobytes()
-        self.assertIsNone(cs_mod.read_sample_metadata(raw_jpg))
-
-        meta = {
-            "event": "reticle_hit",
-            "lighting": "night_bright",
-            "target_xy": [265.0, 325.0],
-            "box": [240, 305, 52, 40],
-            "source": "night_rim",
-            "is_gold": False,
-            "ring": {"cov": 0.92, "tr": 4, "ib": 195},
-        }
-        tagged = cs_mod.embed_sample_metadata(raw_jpg, meta)
-        self.assertTrue(tagged.startswith(b"\xff\xd8") and tagged.endswith(b"\xff\xd9"))
-        self.assertEqual(cs_mod.read_sample_metadata(tagged), meta)
-
-        decoded = cv_mod.cv2.imdecode(np.frombuffer(tagged, dtype=np.uint8), cv_mod.cv2.IMREAD_COLOR)
-        self.assertIsNotNone(decoded)
-        self.assertEqual(decoded.shape, img.shape)
-
-        for ev in ("reticle_hit", "reticle_miss", "reticle_timeout"):
-            self.assertIn(ev, cs_mod._VALID_EVENTS)
-
-        # Decode miHoYo bit-30 auto-default graphics preset flag and test shore biome palette summary.
-        self.assertEqual(cs_mod._decode_preset_flag(0x40000002), (2, True))
-        self.assertEqual(cs_mod._decode_preset_flag(1), (1, False))
-
-        # Lush green coast (禾夏草滩-like) vs warm terracotta/sand coast (塔法/沙滩-like) vs snow.
-        green_shore = np.zeros((360, 640, 3), dtype=np.uint8)
-        green_shore[:, :320] = (170, 145, 20)   # deep ocean left
-        green_shore[:, 320:] = (75, 165, 90)    # lush green meadow right
-        p_green = cs_mod._scene_shore_palette(green_shore)
-        self.assertIsNotNone(p_green)
-        self.assertGreater(p_green["green_r"], 0.85)
-        self.assertLess(p_green["warm_r"], 0.1)
-
-        warm_shore = np.zeros((360, 640, 3), dtype=np.uint8)
-        warm_shore[:, :320] = (170, 145, 20)    # deep ocean left
-        warm_shore[:, 320:] = (70, 125, 185)    # warm ochre/terracotta sand right
-        p_warm = cs_mod._scene_shore_palette(warm_shore)
-        self.assertIsNotNone(p_warm)
-        self.assertGreater(p_warm["warm_r"], 0.85)
-        self.assertLess(p_warm["green_r"], 0.1)
-
-        snow_shore = np.zeros((360, 640, 3), dtype=np.uint8)
-        snow_shore[:, :320] = (170, 145, 20)    # deep ocean left
-        snow_shore[:, 320:] = (232, 226, 220)   # bright snow right
-        p_snow = cs_mod._scene_shore_palette(snow_shore)
-        self.assertIsNotNone(p_snow)
-        self.assertGreater(p_snow["snow_r"], 0.85)
 
     def test_night_reef_step_and_indigo_wave_lace_rejected_while_slate_sunset_fish_detected(self) -> None:
         if not hasattr(cv_mod.cv2, "cvtColor"):
@@ -1843,10 +1717,6 @@ class TestBazaarCompetitionAvoidance(unittest.TestCase):
         detector = SimpleNamespace(detect=lambda _f: None)
         food_vision = SimpleNamespace(ready=False)
         submitted: list[str] = []
-        sampler = SimpleNamespace(
-            maybe_capture_lighting_shift=lambda _f: None,
-            submit=lambda _f, ev: submitted.append(ev),
-        )
 
         stats_tracker = SimpleNamespace(
             new_catches=0,
@@ -1884,7 +1754,6 @@ class TestBazaarCompetitionAvoidance(unittest.TestCase):
                 fvision,
                 detector,
                 food_vision,
-                sampler,
                 side="left",
                 spot_label="南岸西角",
                 max_catches=0,
@@ -1922,7 +1791,6 @@ class TestBazaarCompetitionAvoidance(unittest.TestCase):
                 fvision,
                 detector,
                 food_vision,
-                sampler,
                 side="left",
                 spot_label="南岸西角",
                 max_catches=0,
@@ -3460,7 +3328,6 @@ class TestCoastalInlandEdgeNudge(unittest.TestCase):
             patch.object(cf_mod, "CoastalVision", return_value=SimpleNamespace(reticle_ready=False)),
             patch.object(cf_mod, "DialogueDetector", return_value=SimpleNamespace(detect=lambda _f: None)),
             patch.object(cf_mod, "FoodVision", return_value=SimpleNamespace(ready=False)),
-            patch.object(cf_mod, "CoastalSampleCollector", return_value=SimpleNamespace(submit=lambda *a, **kw: None, maybe_capture_lighting_shift=lambda _f: None)),
             patch.object(cf_mod, "ensure_fishing_rod_equipped", side_effect=AssertionError("should not equip rod")),
             patch.object(cf_mod, "detect_fish_shadows", side_effect=AssertionError("should not scan fish")),
             patch.object(cf_mod, "FishingSessionTracker", side_effect=AssertionError("should not record fishing stats")),
@@ -3835,11 +3702,6 @@ class TestCoastalInlandEdgeNudge(unittest.TestCase):
                 patch.object(cf_mod, "CoastalVision", return_value=SimpleNamespace(reticle_ready=False)),
                 patch.object(cf_mod, "DialogueDetector", return_value=SimpleNamespace(detect=lambda _f: None)),
                 patch.object(cf_mod, "FoodVision", return_value=SimpleNamespace(ready=False)),
-                patch.object(
-                    cf_mod,
-                    "CoastalSampleCollector",
-                    return_value=SimpleNamespace(submit=lambda *a, **kw: None, maybe_capture_lighting_shift=lambda _f: None),
-                ),
                 patch.object(cf_mod, "ensure_fishing_rod_equipped", side_effect=AssertionError("must not equip rod")),
                 patch.object(cf_mod, "detect_fish_shadows", side_effect=AssertionError("must not scan fish")),
                 patch.object(cf_mod, "_ensure_patrol_sprint", side_effect=AssertionError("sprint must stay disabled")),

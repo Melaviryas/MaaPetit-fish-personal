@@ -12,11 +12,11 @@ Registration-free module safe to import from actions and unit tests.
 """
 from __future__ import annotations
 
+from maapetit.agent import personal
 from collections.abc import Iterable, Sequence
 import math
 
 import cv2
-from maapetit.agent import personal
 import numpy as np
 
 from maapetit.agent.coastal_ai import get_fish_detector
@@ -28,9 +28,9 @@ from maapetit.agent.coastal_vision import (
     select_fish_shadows,
 )
 from maapetit.agent.img_types import Frame
-from maapetit.agent.inland_ai import get_inland_segmenter
-from maapetit.agent.tree_chopping_line import detect_route_line
-from maapetit.agent.tree_chopping_vision import PLAYER_TILE_CENTER_XY, build_player_sprite_mask
+from maapetit.agent.inland_ai import InlandSegmenterAI, get_inland_segmenter
+from maapetit.agent.white_line_vision import detect_route_line
+from maapetit.agent.fishing_frame_masks import PLAYER_TILE_CENTER_XY, build_player_sprite_mask
 
 INLAND_FISH_MIN_Y: float = 115.0
 INLAND_FISH_MAX_DIST_PX: float = 560.0
@@ -40,8 +40,9 @@ INLAND_SIDE_READY_MIN_Y: float = 275.0
 INLAND_SIDE_READY_MAX_DIST_PX: float = 395.0
 INLAND_LOWER_READY_MIN_Y: float = 430.0
 INLAND_LOWER_READY_MAX_DIST_PX: float = 520.0
+INLAND_BOTTOM_FIRST_Y_WEIGHT: float = 1.5
 
-INLAND_AI_CONF_FISH: float = 0.30
+INLAND_AI_CONF_FISH: float = 0.35
 INLAND_AI_CONF_GOLD: float = 0.36
 INLAND_AI_ESCAPE_CONF_FISH: float = 0.22
 INLAND_WATER_MAX_DIST_PX: float = 28.0
@@ -54,12 +55,20 @@ SKIP_ZONE_OUT_OF_RANGE_TTL_S: float = 8.0
 AHEAD_CANCEL_HALF_W_PX: float = 90.0
 AHEAD_CANCEL_MAX_Y_PX: float = 380.0
 
+# 浮漂周围水波纹：亮白色环带（低饱和、高亮度）落在浮漂外侧的窄环内。
+_RIPPLE_INNER_RADIUS_PX: float = 14.0
+_RIPPLE_OUTER_RADIUS_PX: float = 45.0
+_RIPPLE_WHITE_S_MAX: int = 120
+_RIPPLE_WHITE_V_MIN: int = 140
+_RIPPLE_MIN_RATIO: float = 0.11
+
 SkipZone = tuple[float, float, float]  # (cx, cy, expire_at_monotonic)
 
 
 def _build_inland_exclusion_mask(
     bgr: Frame,
     *,
+    crossing_only: bool = False,
     player_xy: tuple[float, float] = PLAYER_SCREEN_CENTER,
     mask_route_line: bool = True,
     water_mask: Frame | None = None,
@@ -141,11 +150,13 @@ def detect_inland_fish_shadows(
     conf_fish: float = INLAND_AI_CONF_FISH,
     conf_gold: float = INLAND_AI_CONF_GOLD,
     max_y: int | None = None,
+    crossing_only: bool = False,
     player_xy: tuple[float, float] = PLAYER_SCREEN_CENTER,
     exclude_xy: tuple[float, float] | None = None,
     mask_route_line: bool = True,
     water_mask: Frame | None = None,
     use_inland_seg: bool = True,
+    inland_segmenter: InlandSegmenterAI | None = None,
 ) -> list[FishShadow]:
     """Detect fish shadows and gold-rimmed fish on an inland lake (using `inland_seg` water mask if present)."""
     fish_ai = get_fish_detector()
@@ -154,7 +165,7 @@ def detect_inland_fish_shadows(
 
     eff_water = water_mask
     if eff_water is None and use_inland_seg:
-        seg = get_inland_segmenter()
+        seg = inland_segmenter if inland_segmenter is not None else get_inland_segmenter()
         if seg is not None:
             seg_res = seg.segment(bgr)
             if seg_res is not None and seg_res.water_px >= 2500:
@@ -243,6 +254,17 @@ def detect_inland_fish_shadows(
     return filtered
 
 
+def _inland_cast_priority_key(fish: FishShadow, *, prioritize_gold: bool) -> tuple[int, float, float]:
+    """Rank ready inland fish bottom-to-top within each quality tier.
+
+    Patrol always advances upward (`-y`), so fish lower on screen (larger `cy`) will scroll out
+    of view first if we step forward, whereas fish higher on screen lie along our upcoming path.
+    """
+    tier = 0 if (prioritize_gold and fish.is_gold) else 1
+    score = float(fish.dist_to_player) - float(fish.cy) * INLAND_BOTTOM_FIRST_Y_WEIGHT
+    return (tier, score, float(fish.dist_to_player))
+
+
 def filter_castable_inland_fishes(
     fishes: Sequence[FishShadow],
     *,
@@ -250,20 +272,18 @@ def filter_castable_inland_fishes(
     skip_zones: Iterable[SkipZone] = (),
     now: float = 0.0,
 ) -> list[FishShadow]:
-    """Apply quality policy, cast-reach limits, and active spatial skip zones."""
+    """Apply quality policy, cast-reach limits, active spatial skip zones, and bottom-to-top ordering."""
     active_zones = [(zx, zy) for zx, zy, exp in skip_zones if exp > now]
     ranked = select_fish_shadows(list(fishes), target_quality=target_quality)
     out: list[FishShadow] = []
     for fish in ranked:
-        if not (fish.cy >= INLAND_FISH_MIN_Y and fish.dist_to_player <= personal.number("candidate",INLAND_FISH_MAX_DIST_PX)):
+        if not (fish.cy >= INLAND_FISH_MIN_Y and fish.dist_to_player <= personal.number("candidate", INLAND_FISH_MAX_DIST_PX)):
             continue
         if any(math.hypot(fish.cx - zx, fish.cy - zy) <= SKIP_ZONE_RADIUS_PX for zx, zy in active_zones):
             continue
         out.append(fish)
-    if not personal.options().get("summit") or personal.options().get("right_lane"):
-        prioritize_gold = str(target_quality or "all").strip().lower() == "gold_priority"
-        out.sort(key=lambda f: (0 if prioritize_gold and f.is_gold else 1,
-                                f.dist_to_player - 1.5 * f.cy, f.dist_to_player))
+    prioritize_gold = str(target_quality or "all").strip().lower() == "gold_priority"
+    out.sort(key=lambda f: _inland_cast_priority_key(f, prioritize_gold=prioritize_gold))
     return out
 
 
@@ -330,14 +350,14 @@ def is_fish_separated_by_land_barrier(
             else:
                 w2_run = 0
 
+    if crossing_only:
+        return False
     # 2. Detect wide land peninsula separating player from the next pond ahead.
     first_w_idx = next((idx for idx, v in enumerate(samples) if v), None)
     if first_w_idx is None:
         return True
     first_t = 0.06 + (0.90 * first_w_idx / max(1, _BARRIER_RAY_SAMPLES - 1))
     land_span_px = first_t * total_dist
-    if crossing_only:
-        return False
     if land_span_px > INLAND_LAND_BARRIER_MAX_SPAN_PX:
         return True
     return False
@@ -347,7 +367,13 @@ def is_ready_to_cast_inland(fish: FishShadow, *, water_mask: Frame | None = None
     """Return True when the fish is inside the asymmetric cast band (tight upper for sunken ponds, unclipped lower)."""
     if not personal.options().get("station_mode") and is_fish_separated_by_land_barrier(fish, water_mask):
         return False
-    return fish.cy >= INLAND_READY_MIN_Y and fish.dist_to_player <= inland_cast_limit(fish)
+    if personal.enabled():
+        return fish.cy >= INLAND_READY_MIN_Y and fish.dist_to_player <= inland_cast_limit(fish)
+    if fish.cy >= INLAND_READY_MIN_Y and fish.dist_to_player <= INLAND_READY_MAX_DIST_PX:
+        return True
+    if fish.cy >= INLAND_SIDE_READY_MIN_Y and fish.dist_to_player <= INLAND_SIDE_READY_MAX_DIST_PX:
+        return True
+    return fish.cy >= INLAND_LOWER_READY_MIN_Y and fish.dist_to_player <= INLAND_LOWER_READY_MAX_DIST_PX
 
 
 def inland_cancel_cooldown_s(cancel_reason: str | None) -> float:
@@ -451,12 +477,6 @@ def detect_inland_bobber(
     return best_xy
 
 
-_RIPPLE_INNER_RADIUS_PX: float = 14.0
-_RIPPLE_OUTER_RADIUS_PX: float = 45.0
-_RIPPLE_WHITE_S_MAX: int = 120
-_RIPPLE_WHITE_V_MIN: int = 140
-_RIPPLE_MIN_RATIO: float = 0.11
-
 def detect_inland_bobber_ripple(
     bgr: Frame,
     water_mask: Frame | None,
@@ -505,7 +525,35 @@ def detect_inland_bobber_ripple(
     v = hsv[:, :, 2]
     white = (s <= _RIPPLE_WHITE_S_MAX) & (v >= _RIPPLE_WHITE_V_MIN) & annulus
     count = int(np.count_nonzero(white))
-    return _RIPPLE_MIN_RATIO <= count / total < 0.75
+    ratio = count / total
+    if ratio >= 0.75:
+        return False
+    if ratio >= _RIPPLE_MIN_RATIO:
+        return True
+
+    # Contact produces narrow cyan arcs, often above the red cap. Count angular
+    # coverage rather than fill, so a bright fishing line cannot qualify alone.
+    blue = (hsv[:, :, 0] >= 86) & (hsv[:, :, 0] <= 116) & (s >= 42) & (v >= 145)
+    if np.count_nonzero(blue & wm_roi) < 12:
+        return False
+    local = cv2.blur(v, (9, 9))
+    bright = blue & wm_roi & (cv2.subtract(v, local) >= 18)
+    row, col = np.nonzero(bright)
+    if len(row) < max(14, round(30 * scale)):
+        return False
+    dx = (col + x0 - cx) / scale
+    for offset in (0, 7, 14, 21):
+        dy = (row + y0 - cy) / scale + offset
+        # Foreshortened rings project as ellipses on the water plane.
+        radius = np.hypot(dx, dy * 1.35)
+        sectors = np.floor(np.arctan2(dy * 1.35, dx) * (6 / math.pi)).astype(int) % 12
+        for inner in (7, 12, 17, 22, 27, 32):
+            band = (radius >= inner) & (radius < inner + 10)
+            bins = np.bincount(sectors[band], minlength=12)
+            if np.count_nonzero(bins >= max(2, round(3 * scale))) >= 7:
+                return True
+    return False
+
 
 def shift_skip_zones(
     zones: list[SkipZone],

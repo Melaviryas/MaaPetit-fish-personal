@@ -535,7 +535,7 @@ function substitutePipelinePlaceholders(
  *
  * v2.3.0 覆盖顺序：global_option < resource.option < controller.option < task.option
  */
-import { isFish,params } from './fishPersonal';
+import { isFish,runtimeOverrides } from './fishPersonal';
 export const generateTaskPipelineOverride = (
   selectedTask: SelectedTask,
   projectInterface: ProjectInterface | null,
@@ -640,7 +640,7 @@ export const generateTaskPipelineOverride = (
   }
 
   if (isFish(selectedTask.taskName) && projectInterface.name === 'MaaPetit' && projectInterface.task.some(t=>t.name==='fishing_summit')) {
-    overrides.push({[taskDef.entry]: {custom_action_param: params(selectedTask.taskName,selectedTask.id)}});
+    overrides.push({[taskDef.entry]: {custom_action_param: runtimeOverrides(selectedTask.taskName,selectedTask.id)}});
   }
   return JSON.stringify(mergeCustomActionParameters(overrides));
 };

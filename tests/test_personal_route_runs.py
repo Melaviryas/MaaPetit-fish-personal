@@ -14,14 +14,14 @@ import numpy as np
 import pytest
 
 from maapetit.agent import diagnostics, personal, pond_preview
-from maapetit.agent.action import inland_lake_fishing as ilf
+from maapetit.agent.action import personal_route as ilf
 from maapetit.agent.coastal_vision import FishShadow
 from maapetit.agent.inland_fishing_vision import pond_decision
 from maapetit.agent.task_control import TaskStopped
 
-from . import test_inland_lake_fishing as inland
+from . import personal_route_world as inland
 from .test_marked_route import scene
-from .test_tree_chopping import _VirtualTileWorld
+from .fishing_route_world import _VirtualTileWorld
 
 
 @pytest.mark.parametrize("station_sign",["none","plus"])
