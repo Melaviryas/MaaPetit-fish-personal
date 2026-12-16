@@ -1,0 +1,105 @@
+name: Publish verified personal v0.5.2
+on:
+  push:
+    branches: [publish-personal-v0.5.2]
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: personal-publish-v0.5.2
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'Melaviryas/MaaPetit-fish-personal'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 'e7bcbaf787c33e5b0e8ef27560f99fde8e601307'
+          persist-credentials: false
+      - name: Verify the successful Windows build matches the release runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: 'e7bcbaf787c33e5b0e8ef27560f99fde8e601307'
+          EXPECTED_MAIN: 'af40016af4690999b378c9aedffd212172eab6f3'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, subprocess
+          def api(path):
+              return json.loads(subprocess.check_output(["gh","api",f"repos/Melaviryas/MaaPetit-fish-personal/{path}"]))
+          main = api("git/ref/heads/main")["object"]["sha"]
+          if main != os.environ["EXPECTED_MAIN"]:
+              raise SystemExit("main changed after release was prepared")
+          run = api("actions/runs/49771913867")
+          if run["conclusion"] != "success" or run["head_sha"] != "7210206a2d4c6f41e943415eb4b9df256555e265":
+              raise SystemExit("unexpected Windows build revision or status")
+          diff = api(f"compare/{run['head_sha']}...{os.environ['RELEASE_SHA']}")
+          if diff["behind_by"] or {f["filename"] for f in diff["files"]} != {"README.md","CHANGELOG.md","ver0.5.2.txt"}:
+              raise SystemExit("release differs from tested runtime")
+          PY
+      - uses: actions/download-artifact@v7
+        with:
+          name: personal-windows
+          path: .build/tested
+          run-id: '49771913867'
+          github-token: ${{ github.token }}
+      - name: Refresh docs and verify every runtime file before publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .build/release
+          python3 - <<'PY'
+          import hashlib, json, shutil, sys, zipfile
+          from pathlib import Path
+          sys.path.insert(0, "scripts")
+          from release import verify_personal_changelog
+          filename = "MaaPetit-fish-personal-v0.5.2-win-x64.zip"
+          src = Path(".build/tested") / filename
+          dst = Path(".build/release") / filename
+          docs = {name: Path(name).read_bytes() for name in ("README.md","CHANGELOG.md")}
+          with zipfile.ZipFile(src) as old, zipfile.ZipFile(dst,"w") as new:
+              names = old.namelist()
+              if len(set(names)) != len(names) or not set(docs).issubset(names):
+                  raise SystemExit("unexpected file inventory in tested portable ZIP")
+              if not {"MaaPetit.exe","interface.json"}.issubset(names):
+                  raise SystemExit("portable root entries missing")
+              if json.loads(old.read("interface.json"))["version"] != "0.5.2":
+                  raise SystemExit("wrong version in tested portable ZIP")
+              for entry in old.infolist():
+                  if entry.filename in docs:
+                      new.writestr(entry, docs[entry.filename])
+                  else:
+                      with old.open(entry) as before, new.open(entry,"w",force_zip64=True) as after:
+                          shutil.copyfileobj(before, after, 1024*1024)
+          verify_personal_changelog(dst, Path("CHANGELOG.md"))
+          with zipfile.ZipFile(src) as old, zipfile.ZipFile(dst) as new:
+              if old.namelist() != new.namelist():
+                  raise SystemExit("file inventory changed during repackaging")
+              for name in old.namelist():
+                  if name in docs:
+                      if new.read(name) != docs[name]:
+                          raise SystemExit(f"incorrect release documentation: {name}")
+                      continue
+                  with old.open(name) as before, new.open(name) as after:
+                      if hashlib.file_digest(before,"sha256").digest() != hashlib.file_digest(after,"sha256").digest():
+                          raise SystemExit(f"runtime file changed: {name}")
+          PY
+          (cd .build/release && sha256sum MaaPetit-fish-personal-v0.5.2-win-x64.zip > SHA256SUMS)
+      - name: Publish v0.5.2 with the ZIP and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: Melaviryas/MaaPetit-fish-personal
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create v0.5.2 --draft --target 'e7bcbaf787c33e5b0e8ef27560f99fde8e601307' --title 'MaaPetit-fish-personal v0.5.2' --notes-file releases/v0.5.2.md .build/release/MaaPetit-fish-personal-v0.5.2-win-x64.zip .build/release/SHA256SUMS
+          gh release view v0.5.2 --json assets --jq '.assets[].name' > .build/published-assets.txt
+          grep -Fxq MaaPetit-fish-personal-v0.5.2-win-x64.zip .build/published-assets.txt
+          grep -Fxq SHA256SUMS .build/published-assets.txt
+          gh release edit v0.5.2 --draft=false --latest
