@@ -150,6 +150,7 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         core_bridge::qq_bind_start,
         core_bridge::qq_bind_poll,
         // 系统相关命令
+        system::exit_after_invalid_install,
         system::set_mouse_hotkeys,
         system::is_elevated,
         system::is_workstation_locked,

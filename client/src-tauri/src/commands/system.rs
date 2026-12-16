@@ -57,6 +57,24 @@ fn release_single_instance_lock(app_handle: &tauri::AppHandle) {
     }
 }
 
+/// Quit from the blocking install warning rather than hiding to the tray.
+#[tauri::command]
+pub fn exit_after_invalid_install(
+    app_handle: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> Result<(), String> {
+    if window.label() != "main"
+        || !matches!(
+            runtime::check_exe_path().as_deref(),
+            Some("root" | "temp" | "patch" | "incomplete")
+        )
+    {
+        return Err("未检测到需要退出的安装路径问题。".into());
+    }
+    app_handle.exit(0);
+    Ok(())
+}
+
 /// 以管理员权限重启应用
 #[tauri::command]
 pub fn restart_as_admin(

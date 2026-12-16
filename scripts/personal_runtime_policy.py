@@ -12,7 +12,8 @@ _ENDPOINTS = re.compile(
     rb'(?:https?://[^\s"\x27]*(?:mirrorchyan\.(?:com|org)|sentry\.io|diagnostics\.maanikki\.cn)'
     rb'|/coastal-samples/upload|/telemetry/events|/updates/(?:install|proxy)|/feedback-nodes'
     rb'|failure_upload_endpoint|PI_MAAPETIT_(?:USAGE_TELEMETRY|TELEMETRY_URL|COASTAL_UPLOAD_URL)'
-    rb'|tauri-plugin-http|process:allow-restart|plugin:process\|restart'
+    rb'|tauri-plugin-http|tauri[-_]plugin[-_]process|@tauri-apps/plugin-process'
+    rb'|process:allow-[a-z-]+|plugin:process\|[a-z_]+'
     rb'|telemetry_init|telemetry_set_enabled|check_mirrorchyan_update|begin_update_install'
     rb'|apply_incremental_update|apply_full_update|fallback_update|MANDATORY_AUTO_UPDATE'
     rb'|Automatic Updates \(Always On\)|' + "强制保持最新|软件内自动更新".encode() + rb')',

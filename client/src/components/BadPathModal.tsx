@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Download } from 'lucide-react';
-import { exit } from '@tauri-apps/plugin-process';
+import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '@/stores/appStore';
 import { flushFileLogs } from '@/utils/logger';
 
@@ -19,7 +19,7 @@ export function BadPathModal({ show, type }: BadPathModalProps) {
 
   const handleExit = async () => {
     await flushFileLogs(1500);
-    await exit(0);
+    await invoke('exit_after_invalid_install');
   };
 
   const handleOpenReleases = () => {

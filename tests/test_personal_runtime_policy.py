@@ -27,9 +27,30 @@ class RuntimePolicyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Retired personal runtime transport"):
                 policy.verify_frontend_bundle(root)
             frontend.unlink()
+            desktop = root / "MaaPetit.exe"
+            desktop.write_bytes(b"MZ\0plugin:process|restart\0")
+            with self.assertRaisesRegex(ValueError, r"MaaPetit.exe: plugin:process\|restart"):
+                policy.verify_staged_runtime(root)
+            desktop.unlink()
             (root / "maapetitd.exe").write_bytes(b"MZ\\0/api/updates/install\\0")
             with self.assertRaisesRegex(ValueError, "Retired personal runtime transport"):
                 policy.verify_staged_runtime(root)
+
+    def test_process_plugin_is_rejected_before_the_native_build(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            for rel, former_reference in (
+                ("client/package.json", '{"dependencies":{"@tauri-apps/plugin-process":"^2"}}'),
+                ("client/src-tauri/Cargo.toml", 'tauri-plugin-process = "2"'),
+                ("client/src-tauri/src/lib.rs", '.plugin(tauri_plugin_process::init())'),
+                ("client/src-tauri/capabilities/default.json", '{"permissions":["process:allow-exit"]}'),
+            ):
+                with self.subTest(source=rel):
+                    path = root / rel
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(former_reference, encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "Retired personal runtime transport"):
+                        policy.verify_runtime_sources(root, [path])
 
     def test_packager_accepts_local_diagnostics_and_manual_links(self):
         with TemporaryDirectory() as temp:
