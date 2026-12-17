@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "id": "ext.fertilizer",
+  "name": "肥料配比",
+  "version": "1.0.0",
+  "source": "architect9331/MaaPetit@v0.2.6-beta.8",
+  "minHost": "0.6.2-pre.2",
+  "maxHost": "0.6.99",
+  "action": "npk-v1"
+}

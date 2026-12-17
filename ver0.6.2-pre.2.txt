@@ -1,0 +1,5 @@
+名称：MaaPetit-fish-personal
+个人版版本：v0.6.2-pre.2（Windows x64 预发布版）
+个人项目：https://github.com/Melaviryas/MaaPetit-fish-personal
+原版项目：https://github.com/architect9331/MaaPetit
+上游基础：v0.2.6-beta.8

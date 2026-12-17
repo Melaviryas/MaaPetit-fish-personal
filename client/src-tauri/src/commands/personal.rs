@@ -20,6 +20,7 @@ const MAX_AGE: Duration = Duration::from_secs(600);
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub(super) enum Request {
+    Extensions { action: super::extensions::Action },
     Restore,
     Check,
     Confirm { token: String },
@@ -98,7 +99,7 @@ fn restore(root: &Path) -> Result<Value, String> {
     serde_json::from_slice(&bytes).map_err(|e| e.to_string())
 }
 
-fn helper(root: &Path, mut request: Value) -> Result<Value, String> {
+pub(super) fn helper(root: &Path, mut request: Value) -> Result<Value, String> {
     let python = root.join("python");
     let exe = python.join("python.exe");
     regular(root, true)?;
@@ -111,6 +112,7 @@ fn helper(root: &Path, mut request: Value) -> Result<Value, String> {
     }
     // Do not run a locally replaced helper or one copied from another release.
     for (file, expected) in [
+        ("personal_extensions.py", include_str!("../../../../src/maapetit/personal_extensions.py")),
         ("personal_update.py", include_str!("../../../../src/maapetit/personal_update.py")),
         ("update_package.py", include_str!("../../../../src/maapetit/update_package.py")),
         ("update_data.py", include_str!("../../../../src/maapetit/update_data.py")),
@@ -155,7 +157,7 @@ fn helper(root: &Path, mut request: Value) -> Result<Value, String> {
     Ok(response["ok"].take())
 }
 
-struct Maintenance<'a>(&'a MaaState);
+pub(super) struct Maintenance<'a>(pub(super) &'a MaaState);
 impl Drop for Maintenance<'_> {
     fn drop(&mut self) {
         if let Err(error) = maapetit_maa::end_storage_maintenance(self.0) {
@@ -165,8 +167,12 @@ impl Drop for Maintenance<'_> {
 }
 
 fn execute(root: &Path, state: &MaaState, request: Request) -> Result<Value, String> {
+    if let Request::Extensions { action } = request {
+        return super::extensions::execute(root, state, action);
+    }
     let mut session = SESSION.try_lock().map_err(|_| "有更新操作尚未结束")?;
     match request {
+        Request::Extensions { .. } => unreachable!(),
         Request::Restore => restore(root),
         Request::Cancel => {
             if let Some(review) = session.as_mut() {

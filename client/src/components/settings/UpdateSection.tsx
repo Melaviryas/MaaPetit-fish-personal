@@ -84,13 +84,19 @@ function InstallDialog({release:r, close}:{release:Release; close:()=>void}) {
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const lock = useRef(false);
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (step !== 2) return;
+    const timer = window.setTimeout(() => setArmed(true), 900);
+    return () => window.clearTimeout(timer);
+  }, [step]);
   const cancel = () => {
     if (lock.current) return;
     if (step === 2) void request({op:'cancel'}).catch(() => {});
     close();
   };
   async function proceed() {
-    if (lock.current || !r.token || !r.newer) return;
+    if (lock.current || !r.token || !r.newer || (step === 2 && !armed)) return;
     lock.current = true;
     setBusy(true);
     setError('');
@@ -116,7 +122,7 @@ function InstallDialog({release:r, close}:{release:Release; close:()=>void}) {
     busy={busy} onClose={cancel} closeLabel="取消" closeOnBackdrop={false} width={580}
     footer={<>
       <button className="mp-btn mp-btn-sm" disabled={busy} onClick={cancel}>取消</button>
-      <button key={step} className="mp-btn mp-btn-sm mp-btn-primary" disabled={busy || !!error}
+      <button key={step} className="mp-btn mp-btn-sm mp-btn-primary" disabled={busy || !!error || (step === 2 && !armed)}
         onClick={() => void proceed()}>
         {busy ? (step === 1 ? '确认中…' : '下载、校验并安装中…') : step === 1 ? '我已阅读，继续' : '确认下载并安装'}
       </button>
@@ -131,7 +137,7 @@ function InstallDialog({release:r, close}:{release:Release; close:()=>void}) {
           <p>Windows x64 · {Math.ceil((r.package?.size ?? 0)/1048576)} MiB。将核对 GitHub 摘要、SHA256SUMS 与包内清单。这不是签名验证。</p>
           <p>并排安装到新文件夹，不覆盖旧版，不自动启动：</p>
           <p className="break-all rounded-lg bg-bg-panel p-2 font-mono text-xs">{r.folder}</p>
-          <p>复制基本设置、钓鱼方案与统计、做菜偏好及已导出日志。定时计划转为关闭；凭据、外部通知授权、自动启动和浏览器缓存不迁移。</p>
+          <p>复制基本设置、钓鱼方案与统计、做菜偏好、扩展状态和已保存的配比、已导出日志。定时计划转为关闭；凭据、外部通知授权、自动启动和浏览器缓存不迁移。</p>
           <p>请先停止所有任务。安装期间请勿关闭软件或改动资料。安装后须退出旧版，再从新目录打开 MaaPetit.exe。</p>
         </>}
       {error && <p role="alert" className="text-error">{error}</p>}

@@ -29,7 +29,7 @@ from personal_runtime_policy import verify_frontend_bundle, verify_runtime_sourc
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / ".build" / "downloads"
 SOURCE_DIRS = ("src", "ai", "client", "resource", "tasks", "options", "docs", "build", "scripts", "tests", "licenses", "changelog.d", "releases", ".github")
-SOURCE_FILES = ("interface.json", "ver0.6.2-pre.1.txt", ".gitignore", ".gitattributes", ".node-version",
+SOURCE_FILES = ("interface.json", "ver0.6.2-pre.2.txt", ".gitignore", ".gitattributes", ".node-version",
                 ".python-version", "rust-toolchain.toml", "pyproject.toml", "uv.lock",
                 "AGENTS.md", "requirements.macos.txt", "requirements.macos.lock",
                 "README.md", "README.en.md", "CHANGELOG.md",
@@ -227,6 +227,15 @@ def _is_native_library(path: Path) -> bool:
     return name.endswith(".dll") or name.endswith(".so") or ".so." in name
 
 
+def stage_extension_example(output: Path) -> None:
+    # Deterministic, data-only opt-in example. Nothing auto-installs from resource/.
+    example = output / "resource/extensions/npk.zip"
+    example.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(example, "x") as archive:
+        archive.writestr(zipfile.ZipInfo("manifest.json"),
+                         (ROOT / "resource/extensions/npk.json").read_bytes())
+
+
 def copy_runtime_assets(output: Path) -> None:
     # Keep dormant upstream task definitions as source fixtures only.
     imports = read_json(ROOT / "interface.json")["import"]
@@ -238,6 +247,7 @@ def copy_runtime_assets(output: Path) -> None:
                     shutil.copy2(ROOT / path, output / path)
         else:
             shutil.copytree(ROOT / directory, output / directory, ignore=runtime_ignored)
+    stage_extension_example(output)
     shutil.copy2(ROOT / "interface.json", output / "interface.json")
     if (ROOT / "licenses").is_dir():
         shutil.copytree(ROOT / "licenses", output / "licenses", dirs_exist_ok=True)

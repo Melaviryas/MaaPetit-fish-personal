@@ -5,6 +5,8 @@ import clsx from 'clsx';
 import {
   BookOpen,
   CookingPot,
+  Puzzle,
+  Sprout,
   ExternalLink,
   ScrollText,
   PanelLeftClose,
@@ -23,6 +25,7 @@ import { isTauri } from '@/utils/paths';
 import { openDocsPage } from '@/utils/docsLinks';
 import { useModalFocusTrap } from '@/components/ui/Modal';
 import { SelectionIndicator } from '@/components/ui/SelectionIndicator';
+import { desktop, loadExtensions, selectExtension, useExtensions } from '@/modules/extensions/client';
 import { useShell } from './ShellContext';
 
 interface SidebarNavItem {
@@ -32,6 +35,7 @@ interface SidebarNavItem {
   iconSrc?: string;
   icon?: LucideIcon;
   desktopOnly?: boolean;
+  extensionId?: string;
 }
 
 const COMMUNITY_TOOL_ITEMS: SidebarNavItem[] = [
@@ -101,18 +105,25 @@ export function DesktopSidebar() {
     [tauriRuntime],
   );
 
+  const extensions = useExtensions(s => s.items);
+  const selected = useExtensions(s => s.selected);
+  useEffect(() => { loadExtensions(); }, []);
+  const activeKey = currentPage === 'extensionTool' && selected ? selected : currentPage;
   const resetCountdown = nextDailyResetCountdown(now);
 
   const renderNavItem = (item: SidebarNavItem, mobileRow = false, collapsed = false) => {
-    const active = currentPage === item.page;
-    const label = t(item.labelKey, item.fallback);
+    const key = item.extensionId || item.page;
+    const active = activeKey === key;
+    const label = item.extensionId ? item.fallback : t(item.labelKey, item.fallback);
     return (
       <button
-        key={item.page}
+        key={key}
         type="button"
-        onClick={() => navigateRootPage(item.page)}
+        onClick={() => {
+          if (!item.extensionId || selectExtension(item.extensionId)) navigateRootPage(item.page);
+        }}
         aria-current={active ? 'page' : undefined}
-        data-selection-key={item.page}
+        data-selection-key={key}
         title={collapsed ? label : undefined}
         className={clsx(
           'w-full rounded-[8px] flex items-center text-[13px] transition-colors select-none text-left focus-visible:outline-2 focus-visible:outline-accent',
@@ -198,6 +209,13 @@ export function DesktopSidebar() {
       <div className="space-y-1">
         {visibleTools.map((item) => renderNavItem(item, mobileRow, collapsed))}
       </div>
+      {desktop() && <div className="space-y-1 border-t border-border pt-3">
+        {renderNavItem({page:'extensions', labelKey:'personal.extensions', fallback:'扩展功能', icon:Puzzle},
+          mobileRow, collapsed)}
+        {extensions.filter(i => i.enabled && !i.reason).map(({manifest}) =>
+          renderNavItem({ page:'extensionTool', extensionId:manifest.id, labelKey:'',
+            fallback:manifest.name, icon:Sprout }, mobileRow, collapsed))}
+      </div>}
       {/* External shortcut: 文档中心 */}
       <div className="mt-auto pt-2">
         <button
@@ -279,7 +297,7 @@ export function DesktopSidebar() {
             </button>
           </div>
 
-          <SelectionIndicator containerRef={drawerRef} activeKey={currentPage} variant="nav" />
+          <SelectionIndicator containerRef={drawerRef} activeKey={activeKey} variant="nav" />
           {navContent(true)}
 
           {/* Drawer footer: Settings + Daily Reset moved out of mobile StatusBar */}
@@ -328,7 +346,7 @@ export function DesktopSidebar() {
           : 'w-[var(--mp-sidebar-width)]',
       )}
     >
-      <SelectionIndicator containerRef={drawerRef} activeKey={currentPage} variant="nav" />
+      <SelectionIndicator containerRef={drawerRef} activeKey={activeKey} variant="nav" />
       {/* Top pinned flow entry + 3 semantic groups (expanded 180px / collapsed icon rail) */}
       {navContent(false, sidebarCollapsed)}
 

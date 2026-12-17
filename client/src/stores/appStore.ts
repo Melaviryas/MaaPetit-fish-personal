@@ -104,7 +104,8 @@ import {
   patchWebUILayout,
 } from '@/services/appearanceStorage';
 import { isTauri } from '@/utils/paths';
-import { saveLastPage } from '@/utils/pageMemory';
+import { isPageView, saveLastPage } from '@/utils/pageMemory';
+import { desktop as extensionsAvailable } from '@/modules/extensions/client';
 import {
   convertPresetOptionValue,
   generateId,
@@ -686,7 +687,10 @@ export const useAppStore = create<AppState>()(
 
     // 当前页面（浏览器端刷新后会等 interface 加载完成再恢复 sessionStorage 中的页面）
     currentPage: 'main',
-    setCurrentPage: (page) => set({ currentPage: ['main','statistics','assist','cook','testLogs','settings'].includes(page) ? page : 'main' }),
+    setCurrentPage: (page) => {
+      const extension = page === 'extensions' || page === 'extensionTool';
+      set({currentPage: isPageView(page) && (!extension || extensionsAvailable()) ? page : 'main'});
+    },
 
     settingsTargetSection: null,
     setSettingsTargetSection: (section) => set({ settingsTargetSection: section }),

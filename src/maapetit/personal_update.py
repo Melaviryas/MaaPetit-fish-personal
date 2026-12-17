@@ -244,6 +244,12 @@ def run(root: Path, request: _JSON) -> _JSON:
     current = request["current"]
     require(info["github"] == GITHUB and info["version"] == current and info["name"] == "MaaPetit",
             "当前个人版版本信息不一致，请手动检查安装目录")
+    if request["op"] == "extensions":
+        from .personal_extensions import manage
+        try:
+            return manage(root, current, request["action"])
+        except OSError:
+            raise ValueError("无法读写扩展设置。请检查文件权限、空间及占用情况。") from None
     if request["op"] == "check":
         return discover(root, current)
     if request["op"] == "install":

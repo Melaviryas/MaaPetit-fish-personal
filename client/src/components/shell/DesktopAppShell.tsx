@@ -1,3 +1,4 @@
+import {ExtensionManager, ExtensionTool} from '@/modules/extensions/ExtensionPages';
 import {CookingPage} from './CookingPage';
 import { Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -76,6 +77,8 @@ export function DesktopAppShell({
 
   const renderMainRoute = () => {
     switch (currentPage) {
+      case 'extensions': return <ExtensionManager/>;
+      case 'extensionTool': return <ExtensionTool/>;
       case 'cook': return <CookingPage/>;
       case 'testLogs':
         return <TestAndLogs/>;

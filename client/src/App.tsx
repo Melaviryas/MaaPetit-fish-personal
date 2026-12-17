@@ -1723,7 +1723,7 @@ function App() {
         </Suspense>
       )}
       {canShowIntegrityBanner && <IntegrityBanner />}
-      {isTauri() && <PersonalUpdateHost ready={canShowIntegrityBanner && loadingState === 'success'} running={anyInstanceRunning} />}
+      {isTauri() && <PersonalUpdateHost ready={canShowIntegrityBanner && loadingState === 'success'} running={anyAutomationActive} />}
     </>
   );
 

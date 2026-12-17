@@ -61,6 +61,8 @@ export type Language = 'system' | 'zh-CN' | 'zh-TW' | 'en-US' | 'ja-JP' | 'ko-KR
 /** 当前可用根页面。运行期用于校验「页面记忆」中保存的页面是否仍然存在。 */
 export const PAGE_VIEWS = [
   'testLogs',
+  'extensions',
+  'extensionTool',
   'cook',
   'main',
   'settings',

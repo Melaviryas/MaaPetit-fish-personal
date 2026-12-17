@@ -7,6 +7,7 @@ mod core_bridge;
 pub(crate) mod minimap;
 mod minimap_logic;
 mod personal;
+mod extensions;
 pub(crate) mod overlay;
 pub(crate) mod system;
 pub(crate) mod tray;
