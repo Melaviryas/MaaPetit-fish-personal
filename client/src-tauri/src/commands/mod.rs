@@ -6,6 +6,7 @@
 mod core_bridge;
 pub(crate) mod minimap;
 mod minimap_logic;
+mod personal;
 pub(crate) mod overlay;
 pub(crate) mod system;
 pub(crate) mod tray;
@@ -59,6 +60,7 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         core_bridge::delete_stats_account,
         set_fishing_pause,
         open_personal_window,
+        personal::personal_release,
         overlay::fishing::window::sync_fishing_overlay,
         overlay::fishing::window::get_fishing_overlay_config,
         overlay::fishing::window::fishing_overlay_set_size,

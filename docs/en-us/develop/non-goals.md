@@ -36,9 +36,9 @@ Removing manual inventory intervention makes continuous, large-scale automated f
 
 To avoid negative impacts on the in-game economy and normal gameplay order, this project will not implement such features.
 
-### 4. In-app updates and diagnostics upload
+### 4. Silent installation, upstream updates and diagnostics upload
 
-The personal edition only provides manual download links. Local diagnostics can be opened or exported; the app does not upload them.
+Only personal GitHub metadata checks and twice-confirmed side-by-side updates are available on Windows desktop. Local diagnostics can be opened or exported; the app does not upload them.
 
 ### 5. Importing External Images into the In-Game Photo Album
 

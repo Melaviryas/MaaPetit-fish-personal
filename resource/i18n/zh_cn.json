@@ -1,5 +1,5 @@
 {
-  "interface.welcome": "欢迎使用 **MaaPetit-fish-personal v0.6.0**。基于 MaaPetit v0.2.6-beta.8，感谢原作者 architect9331 与所有贡献者。个人分支免费开源。先在「测试与日志」检查路线，测试请全程看护。",
+  "interface.welcome": "欢迎使用 **MaaPetit-fish-personal v0.6.2-pre.1**。基于 MaaPetit v0.2.6-beta.8，感谢原作者 architect9331 与所有贡献者。个人分支免费开源。先在「测试与日志」检查路线，测试请全程看护。",
   "interface.description": "《星布谷地》个人版钓鱼辅助",
   "interface.contact": "https://github.com/Melaviryas/MaaPetit-fish-personal",
   "controller.petit_windows.label": "星布谷地 PC 端（Windows）",

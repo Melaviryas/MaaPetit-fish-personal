@@ -1,3 +1,4 @@
+import {PersonalUpdateHost} from '@/components/settings/UpdateSection';
 import { useRuns,restoreRuns,appendRunLog,endRun } from '@/services/fishingRun';
 import { useAccountStateStore } from '@/stores/accountStateStore';
 import { useIntegrityStore } from '@/stores/integrityStore';
@@ -1722,6 +1723,7 @@ function App() {
         </Suspense>
       )}
       {canShowIntegrityBanner && <IntegrityBanner />}
+      {isTauri() && <PersonalUpdateHost ready={canShowIntegrityBanner && loadingState === 'success'} running={anyInstanceRunning} />}
     </>
   );
 

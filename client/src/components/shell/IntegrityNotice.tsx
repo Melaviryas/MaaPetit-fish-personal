@@ -9,6 +9,7 @@ import {
   formatIntegritySummary,
   isIntegrityBannerDismissed,
   isIntegrityWarningStatus,
+  quietPersonalBuild,
   useIntegrityStore,
   type IntegrityReport,
 } from '@/stores/integrityStore';
@@ -258,7 +259,7 @@ export function IntegrityBadge({ compact = false }: { compact?: boolean }) {
   const report = useIntegrityStore((s) => s.report);
   const [open, setOpen] = useState(false);
 
-  const showPill = Boolean(report && isIntegrityWarningStatus(report.status));
+  const showPill = Boolean(report && !quietPersonalBuild(report) && isIntegrityWarningStatus(report.status));
   if (!report || (!showPill && !open)) {
     return null;
   }
@@ -300,7 +301,7 @@ export function IntegrityBanner() {
   const [detailOpen, setDetailOpen] = useState(false);
 
   const showBanner = Boolean(
-    report && isIntegrityWarningStatus(report.status) && !isIntegrityBannerDismissed(report, dismissedKey),
+    report && !quietPersonalBuild(report) && isIntegrityWarningStatus(report.status) && !isIntegrityBannerDismissed(report, dismissedKey),
   );
   if (!report || (!showBanner && !detailOpen)) {
     return null;
@@ -350,7 +351,7 @@ export function IntegritySupportNotice() {
   const report = useIntegrityStore((s) => s.report);
   const [detailOpen, setDetailOpen] = useState(false);
 
-  const showNotice = Boolean(report && isIntegrityWarningStatus(report.status));
+  const showNotice = Boolean(report && !quietPersonalBuild(report) && isIntegrityWarningStatus(report.status));
   if (!report || (!showNotice && !detailOpen)) {
     return null;
   }

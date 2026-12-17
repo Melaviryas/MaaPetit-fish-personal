@@ -1,3 +1,4 @@
+import {restorePreferences} from './services/personalReleases';
 import React, { useEffect, useRef, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { isTauri } from './utils/paths';
@@ -309,6 +310,7 @@ function BrowserSession() {
   );
 }
 
+function renderDesktopOrBrowser() {
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     {isFishingOverlay ? (
@@ -326,3 +328,6 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     )}
   </React.StrictMode>,
 );
+}
+if (isTauri() && !windowParam) void restorePreferences().finally(renderDesktopOrBrowser);
+else renderDesktopOrBrowser();

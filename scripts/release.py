@@ -29,7 +29,7 @@ from personal_runtime_policy import verify_frontend_bundle, verify_runtime_sourc
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / ".build" / "downloads"
 SOURCE_DIRS = ("src", "ai", "client", "resource", "tasks", "options", "docs", "build", "scripts", "tests", "licenses", "changelog.d", "releases", ".github")
-SOURCE_FILES = ("interface.json", "ver0.6.1.txt", ".gitignore", ".gitattributes", ".node-version",
+SOURCE_FILES = ("interface.json", "ver0.6.2-pre.1.txt", ".gitignore", ".gitattributes", ".node-version",
                 ".python-version", "rust-toolchain.toml", "pyproject.toml", "uv.lock",
                 "AGENTS.md", "requirements.macos.txt", "requirements.macos.lock",
                 "README.md", "README.en.md", "CHANGELOG.md",
@@ -792,6 +792,15 @@ def package(executable: Path, *, client_cache: Path | None = None, save_cache: P
             shutil.rmtree(stage, ignore_errors=True)
 
 
+def verify_personal_version() -> None:
+    version = read_json(ROOT / "interface.json")["version"]
+    marker = f"ver{version}.txt"
+    if ([path.name for path in ROOT.glob("ver*.txt")] != [marker] or marker not in SOURCE_FILES
+            or f"v{version}" not in (ROOT / marker).read_text(encoding="utf-8-sig")
+            or not (ROOT / "releases" / f"v{version}.md").is_file()):
+        raise ValueError("Expected matching personal version marker and release notes")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -812,6 +821,8 @@ def main():
     release.add_argument("--save-client-cache", type=Path, default=None,
                          help="Save freshly built mxu.exe and dependency licenses to a cache directory")
     args = parser.parse_args()
+    if args.command in {"check", "package"}:
+        verify_personal_version()
     if args.command == "check":
         files = verify_source()
         manifest = ROOT / ".build/source-files.txt"

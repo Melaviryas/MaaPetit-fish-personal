@@ -1,5 +1,5 @@
 {
-  "interface.welcome": "MaaPetit-fish-personal v0.6.0, dựa trên MaaPetit v0.2.6-beta.8 của architect9331 và những người đóng góp.",
+  "interface.welcome": "MaaPetit-fish-personal v0.6.2-pre.1, dựa trên MaaPetit v0.2.6-beta.8 của architect9331 và những người đóng góp.",
   "interface.description": "Phiên bản câu cá cá nhân cho Petit Planet",
   "interface.contact": "https://github.com/Melaviryas/MaaPetit-fish-personal",
   "controller.petit_windows.label": "Petit Planet PC (Windows)",

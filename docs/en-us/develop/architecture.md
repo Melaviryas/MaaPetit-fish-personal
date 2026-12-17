@@ -130,4 +130,4 @@ Rather than shipping a separate `onnxruntime` Python wheel, `ort_ctypes.py` bind
 
 ## Local diagnostics and distribution
 
-The personal edition has no background updater, installer downloader, or remote error/crash/screenshot reporter. Legacy preferences and interface metadata do not enable any of these services. Run timings, evidence and failure images remain in the local diagnostics/log output; exported images retain UID masking. The settings links only open the personal Releases and project pages in a browser after a click. Explicitly configured fishing notifications are separate.
+The local Windows desktop uses private IPC and an embedded Python helper to read fixed GitHub release metadata. A host-side confirmation session, idle maintenance lock, and two user confirmations gate verified side-by-side installation. There is no Web or MCP update route. Interface metadata cannot redirect updates or enable reporting. Diagnostic data stays local and exported images retain UID masking. Fishing notifications are separately opt-in.

@@ -451,7 +451,7 @@ export function FirstRunSetup() {
                   </div>
                   <p>1. {t('firstRun.freeNoticeBody')}</p>
                   <p>
-                    2. 个人版仅通过本项目 GitHub 发布页手动更新。 {t('firstRun.disclaimerBody')}
+                    2. 启动时默认向个人版 GitHub 查询正式版更新，可在设置中关闭。两次确认后才下载安装。 {t('firstRun.disclaimerBody')}
                     <strong className="font-medium text-text-primary">
                       {t('firstRun.disclaimerRisk')}
                     </strong>

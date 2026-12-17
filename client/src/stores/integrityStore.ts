@@ -41,6 +41,13 @@ export function isIntegrityWarningStatus(status?: IntegrityStatus | null): boole
   return status === 'unofficial_build' || status === 'official_modified';
 }
 
+/** The personal build has no upstream signature. Never mark it verified or hide a real diff. */
+export function quietPersonalBuild(report: IntegrityReport | null): boolean {
+  return report?.status === 'unofficial_build' && report.reason === 'signature_missing'
+    && report.modifiedCount === 0 && report.missingCount === 0 && report.extraCount === 0
+    && !report.modifiedFiles.length && !report.missingFiles.length && !report.extraFiles.length;
+}
+
 export function formatIntegritySummary(report: IntegrityReport): string {
   if (report.status === 'official_modified') {
     return `${report.status} (modified=${report.modifiedCount}, missing=${report.missingCount}, extra=${report.extraCount})`;

@@ -14,7 +14,7 @@ def check():
     assert (root / "integrity-manifest.json").exists()
     assert not (root / "integrity-manifest.sig").exists()
     manifest = json.loads((root / "integrity-manifest.json").read_bytes())
-    assert manifest["version"] == "0.6.1"
+    assert manifest["version"] == json.loads((root / "interface.json").read_bytes())["version"]
     for name, item in {**manifest["tier1"], **manifest["tier2"]}.items():
         with (root / name).open("rb") as f:
             assert hashlib.file_digest(f, "sha256").hexdigest() == item["sha256"], name

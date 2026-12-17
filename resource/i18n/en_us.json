@@ -1,5 +1,5 @@
 {
-  "interface.welcome": "Welcome to **MaaPetit-fish-personal v0.6.0**, based on MaaPetit v0.2.6-beta.8 by architect9331 and contributors. Supervise all tests.",
+  "interface.welcome": "Welcome to **MaaPetit-fish-personal v0.6.2-pre.1**, based on MaaPetit v0.2.6-beta.8 by architect9331 and contributors. Supervise all tests.",
   "interface.description": "Personal fishing edition for Petit Planet",
   "interface.contact": "https://github.com/Melaviryas/MaaPetit-fish-personal",
   "controller.petit_windows.label": "Petit Planet PC (Windows)",

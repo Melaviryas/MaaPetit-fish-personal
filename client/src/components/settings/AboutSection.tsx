@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BookOpen, Loader2, ExternalLink, ScrollText, RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-react';
-import { useIntegrityStore, isIntegrityWarningStatus } from '@/stores/integrityStore';
+import { useIntegrityStore, isIntegrityWarningStatus, quietPersonalBuild } from '@/stores/integrityStore';
 import { getIntegrityBadgeLabel, getIntegrityWarningText } from '@/components/shell/IntegrityNotice';
 import clsx from 'clsx';
 import { openUrl } from '@tauri-apps/plugin-opener';
@@ -122,7 +122,7 @@ export function AboutSection() {
   return (
     <section id="section-about" className="flex-1 flex flex-col gap-4">
       <h2 className="text-base font-bold text-text-primary">{t('about.title')}</h2>
-      <p className="mp-card p-4 text-sm">MaaPetit-fish-personal · 个人版 v0.6.1<br/>基于原作者 architect9331 与贡献者的 MaaPetit v0.2.6-beta.8，按 AGPL-3.0 开源。</p>
+      <p className="mp-card p-4 text-sm">MaaPetit-fish-personal · 个人版 v0.6.2-pre.1<br/>基于原作者 architect9331 与贡献者的 MaaPetit v0.2.6-beta.8，按 AGPL-3.0 开源。</p>
 
       {/* 项目标识与快捷动作 */}
       <div className="mp-card">
@@ -223,6 +223,9 @@ export function AboutSection() {
       {/* 客户端完整性校验状态 */}
       <div className="rounded-[8px] border border-border bg-bg-panel px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 min-w-0">
+          {quietPersonalBuild(integrityReport) && !integrityError ? (
+            <span className="text-xs text-text-secondary">个人版构建 · 原始检查结果可在本地诊断中查看</span>
+          ) : <>
           {!integrityReport ? (
             integrityError && !integrityLoading ? (
               <ShieldAlert className="w-4 h-4 text-text-muted shrink-0" aria-hidden="true" />
@@ -252,6 +255,7 @@ export function AboutSection() {
               </div>
             )}
           </div>
+          </>}
         </div>
         <button
           type="button"

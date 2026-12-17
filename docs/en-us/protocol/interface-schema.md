@@ -33,6 +33,6 @@ v0.6.0 starts from MaaPetit v0.2.6-beta.8. The repository-root `interface.json` 
 
 ## Local boundary
 
-The desktop and Web clients run only supported entries. MCP can read the local fishing guide and configuration. Opt-in writes are limited to supported local configuration fields. Diagnostic captures and exports are local; users decide if and where to share them. The personal edition links to manual downloads instead of updating itself or uploading diagnostics.
+The desktop and Web clients run only supported entries. MCP can read the local fishing guide and configuration. Opt-in writes are limited to supported local configuration fields. Diagnostic captures and exports are local; users decide if and where to share them. The personal desktop checks its fixed repository and installs newer releases only after two confirmations. Interface metadata cannot configure an update host or enable diagnostics upload.
 
 Run `python scripts/release.py check` to verify imports, localized labels, resources, and packaging scope.

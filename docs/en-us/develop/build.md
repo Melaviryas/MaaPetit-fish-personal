@@ -205,6 +205,6 @@ For the personal Windows x64 portable package and GitHub Release, see [Testing, 
 
 ## Personal portable distribution
 
-Use the personal Release page to download the Windows x64 portable ZIP and compare its SHA-256. Extract into a separate folder. The shipping workflow does not create an installer or an incremental ZIP, and the app has no background updater.
+Use the personal Release page to download the Windows x64 portable ZIP and compare its SHA-256. Extract into a separate folder. The shipping workflow does not create an installer or an incremental ZIP, and only the desktop checks for personal releases. Downloads and installation require two confirmations.
 
 If a developer uses the retained local installer tool, its uninstall follows a static file whitelist and keeps user data by default. The personal release workflow does not use this tool.
