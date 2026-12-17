@@ -1,7 +1,7 @@
 import {cookingParams} from '@/utils/cooking';
 import { fishingBusy } from '@/services/fishingService';
 import { beginRun,pauseRun } from '@/services/fishingRun';
-import { isFish, firstRunOverlay, prepareFishRun, supportsTest, retainedOverrides } from '@/utils/fishPersonal';
+import { isFish, firstRunOverlay, prepareFishRun, usesPondBase, read as readFish, supportsTest, retainedOverrides } from '@/utils/fishPersonal';
 import { invoke as fishInvoke } from '@tauri-apps/api/core';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
@@ -533,8 +533,10 @@ export function Toolbar({
         return failStart(t('config.lockedRunBlocked', { label: lockedBlocker.label }));
       }
 
+      const validationTasks = compatibleTasks.map(task =>
+        usesPondBase(task.taskName, readFish(task.id)) ? {...task,taskName:'fishing_inland_lake'} : task);
       const inputViolations = validateInstanceInputOptions(
-        compatibleTasks,
+        validationTasks,
         projectInterface,
         controllerName,
         resourceName,
@@ -1416,7 +1418,9 @@ export function Toolbar({
         const overrides=JSON.parse(cfg.pipeline_override);
         const agentNodes=overrides.filter((item:Record<string,{custom_action_param?:object}>)=>item[cfg.entry]?.custom_action_param);
         if(!cooking&&!agentNodes.length)throw Error('未确认钓鱼参数，已取消');
-        const values=cooking ? {...cooking,mode:'auto_cook',run_id:crypto.randomUUID().replaceAll('-','')} : Object.assign({}, ...agentNodes.map((item:any)=>item[cfg.entry].custom_action_param), prepareFishRun(candidates[0].taskName,candidates[0].id,testMode));
+        const snapshot=Object.assign({}, ...agentNodes.map((item:any)=>item[cfg.entry].custom_action_param));
+        const values=cooking ? {...cooking,mode:'auto_cook',run_id:crypto.randomUUID().replaceAll('-','')} :
+          prepareFishRun(candidates[0].taskName,candidates[0].id,testMode,snapshot);
         if(cooking){
           if(cfg.entry!=='MaaPetit_AutoCook')throw Error('烹饪任务入口不匹配');
           cfg.pipeline_override=JSON.stringify([...retainedOverrides(overrides,cfg.entry),{[cfg.entry]:{custom_action_param:values}}]);

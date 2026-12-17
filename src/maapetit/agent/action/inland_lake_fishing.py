@@ -29,6 +29,7 @@ import numpy as np
 import numpy.typing as npt
 from maa.custom_action import CustomAction
 from maapetit.agent import personal
+from maapetit.agent.navigation.pond_stairs import PondStairs, end_frames, is_pond_route, tuning
 
 from maapetit.agent import debug_hud
 from maapetit.agent.claim_assist import (
@@ -380,6 +381,7 @@ class _SessionCounters:
     range_retry: RouteRecast | None = None
     flick_window: _PondAimWindow = field(default_factory=_PondAimWindow)
     hud_recheck_false_stops: int = 0
+    released: int = 0
 
 
 @dataclass
@@ -1180,7 +1182,7 @@ class _ContinuousLinePatrol:
                 self._pulse_forward(adapter, tick_s)
                 return ("moved", 26.0)
             self.stop_walk(adapter)
-            if self.missing_ticks > MAX_MISSING_LINE_TICKS or self._non_progress_search_ticks > MAX_NON_PROGRESS_SEARCH_TICKS:
+            if self.missing_ticks > tuning("pond_lost_frames", MAX_MISSING_LINE_TICKS, 3, 16) or self._non_progress_search_ticks > MAX_NON_PROGRESS_SEARCH_TICKS:
                 return ("line_lost", 0.0)
             if align_camera and self.missing_ticks <= 10:
                 # Lost on a bend (overshot it): look round toward the bend. Lost on a straight: progressive sector
@@ -1376,7 +1378,7 @@ def _confirm_inland_fish(
     chain_frame_at: float | None = None,
 ) -> tuple[FishShadow, Frame] | None:
     """Confirm a candidate fish shadow on a second settled frame without turning the camera."""
-    delay = FISH_CONFIRM_SETTLE_S
+    delay = tuning("pond_confirm_delay", FISH_CONFIRM_SETTLE_S, .05, .8)
     if chain_frame_at is not None:
         # Already stationary after a catch. Count inference towards the frame interval,
         # but still yield before capturing the confirmation frame on slow devices.
@@ -1397,7 +1399,7 @@ def _confirm_inland_fish(
     matched = match_fish_shadow(
         fishes2,
         (candidate.cx, candidate.cy),
-        max_distance=FISH_CONFIRM_MATCH_PX,
+        max_distance=tuning("pond_match_px", FISH_CONFIRM_MATCH_PX, 20, 150),
         is_gold=candidate.is_gold,
     )
     if matched is None:
@@ -1785,6 +1787,9 @@ def _fish_confirmed_target(
         if aim_res.status == "stamina":
             loop_outcome = CastStamina(frame=aim_res.frame)
         else:
+            if is_pond_route(personal.options()):
+                counters.released += 1
+                personal.trace(f"直线折返 · 第 {counters.released} 次松竿，进入咬钩与收竿流程。")
             check_escape, reset_escape = _make_inland_escape_checker(
                 detect_fish,
                 aim_res.drop_xy,
@@ -2766,6 +2771,10 @@ def run_inland_lake_fishing(
 ) -> InlandLakeFishingResult:
     """Execute smooth 2D Pure Pursuit white-line inland-lake auto-fishing loop."""
     del observe_route  # retained in signature for backwards compatibility
+    variant = is_pond_route(params)
+    stairs = PondStairs.for_run(params)
+    if variant:
+        runtime.log(f"直线折返 · 鱼塘巡逻 beta.8 · 木梯通行{'开' if stairs else '关'} · 沿途找鱼，两侧距离检测。")
     f_vision = (
         FishingVision(
             fullscreen=runtime.display_profile == DisplayProfile.FULLSCREEN,
@@ -2853,6 +2862,7 @@ def run_inland_lake_fishing(
         def _detect_fish_default(img: Frame) -> list[FishShadow]:
             return detect_inland_fish_shadows(
                 img,
+                conf_fish=tuning("confidence", INLAND_AI_CONF_FISH * 100, 10, 90) / 100,
                 use_inland_seg=(inland_seg is not None),
                 inland_segmenter=inland_seg,
             )
@@ -2932,7 +2942,7 @@ def run_inland_lake_fishing(
         camera_move_fn=lambda *a, **kw: relative_camera(*a, **kw),
         sunrise_h=sunrise_h,
         sunset_h=sunset_h,
-        dead_end_confirm_ticks=2 if active_line_model == "v4" else DEAD_END_CONFIRM_TICKS,
+        dead_end_confirm_ticks=end_frames(active_line_model, DEAD_END_CONFIRM_TICKS),
     )
     patrol_ref.append(patrol)
     counters = _SessionCounters()
@@ -2966,9 +2976,14 @@ def run_inland_lake_fishing(
             harvest_counts, counters.catches, fish_rarity=tracker.fish_rarity
         )
         harvest_note = f"；渔获统计：{harvest_summary}" if harvest_summary else ""
+        if variant:
+            cast_note = (f"已松竿 {counters.released} 次，完成抛收流程 {counters.casts} 次，"
+                         f"瞄准取消 {counters.aim_cancels} 次")
+        else:
+            cast_note = f"共抛竿 {counters.casts} 次"
         return (
             f"鱼塘自动钓鱼{ending}{reason_tag}：沿白线走 {patrol.grid_steps} 步，"
-            f"共抛竿 {counters.casts} 次，完成收竿 {counters.catches} 条{eat_note}{fp_note}{harvest_note}。"
+            f"{cast_note}，完成收竿 {counters.catches} 条{eat_note}{fp_note}{harvest_note}。"
         )
 
     def _footprints_account_key() -> str | None:
@@ -3146,6 +3161,27 @@ def run_inland_lake_fishing(
 
             seg_res = _segment_frame(frame)
             water_mask = seg_res.water_mask if (seg_res is not None and seg_res.water_px >= 2000) else None
+            base_view = _plan_frame(frame, seg_res=seg_res) if variant else None
+            if stairs is not None and base_view is not None:
+                action = stairs.step(runtime, adapter, patrol, frame, base_view, now_t)
+                if action == "stop":
+                    counters.stop_reason = stairs.reason or "手动停止"
+                    counters.diagnostic_stop_code = "stair_protection" if stairs.reason else "stopped"
+                    return InlandLakeFishingResult(
+                        False, counters.catches, counters.casts, counters.eats, patrol.grid_steps,
+                        counters.diagnostic_stop_code,
+                    )
+                if action != "pass":
+                    from maapetit.agent import pond_preview
+                    pond_preview.patrol_frame(frame, base_view, water_mask, [], [], False,
+                                              "木梯 · " + (stairs.phase or "入口复核"))
+                    if action == "walk":
+                        # Positions before the flight no longer describe the
+                        # visible ponds. Never re-cast on a stale target.
+                        skip_zones.clear()
+                        skip_fish_until = 0.
+                        counters.range_retry = None
+                    continue
             can_scan_fish = now_t >= skip_fish_until
             detected = _detect_fish_with_water(frame, water_mask=water_mask) if can_scan_fish else []
             castable = (
@@ -3172,7 +3208,15 @@ def run_inland_lake_fishing(
             approaching_fish = counters.range_retry is not None
             if personal.enabled():
                 from maapetit.agent import pond_preview
-                pond_preview.patrol_frame(frame, _plan_frame(frame, seg_res=seg_res), water_mask, detected, castable, approach_shore, "鱼塘巡逻")
+                pond_preview.patrol_frame(frame, base_view or _plan_frame(frame, seg_res=seg_res),
+                                          water_mask, detected, castable, approach_shore,
+                                          "直线折返 · 鱼塘巡逻" if variant else "鱼塘巡逻")
+                if variant:
+                    from maapetit.agent.inland_fishing_vision import pond_decision
+                    reasons = Counter(pond_decision(f, water_mask, castable, approach_shore)[1] for f in detected)
+                    detail = "，".join(f"{why} ×{n}" for why,n in reasons.items()) or (
+                        "未识别鱼影" if can_scan_fish else "抛竿冷却中")
+                    personal.trace(f"鱼塘筛选 · 识别 {len(detected)}，候选 {len(castable)} · {detail}", periodic=True)
             if castable:
                 ready_fishes = [f for f in castable if is_ready_to_cast_inland(f, water_mask=water_mask)]
                 if ready_fishes:
@@ -3191,6 +3235,8 @@ def run_inland_lake_fishing(
                         return InlandLakeFishingResult(
                             False, counters.catches, counters.casts, counters.eats, patrol.grid_steps, "stopped"
                         )
+                    if variant:
+                        personal.trace("鱼影复核通过，准备瞄准。" if confirmed else "鱼影复核未通过，继续巡逻。")
                     if confirmed is not None:
                         if counters.range_retry is not None:
                             runtime.log("沿白线已靠近原鱼影，复核通过，补抛一次。", detail=True)
@@ -3253,7 +3299,7 @@ def run_inland_lake_fishing(
                 else:
                     approaching_fish = True
 
-            plan = _plan_frame(frame, seg_res=seg_res)
+            plan = base_view or _plan_frame(frame, seg_res=seg_res)
             if debug_hud.is_active():
                 debug_hud.update_fishing(
                     mode="inland_lake",
@@ -3344,7 +3390,7 @@ def run_inland_lake_fishing(
             if runtime.stopped or counters.stop_reason in ("手动停止", "丢失白线")
             else (
                 "interrupted"
-                if counters.diagnostic_stop_code in ("overlay_blocked", "network_disconnected")
+                if counters.diagnostic_stop_code in ("overlay_blocked", "network_disconnected", "stair_protection")
                 else "completed"
             )
         )
@@ -3373,6 +3419,8 @@ def run_inland_lake_fishing(
         )
         if runtime.stopped:
             runtime.log(_summary("已停止"), after_stop=True)
+        elif counters.diagnostic_stop_code == "stair_protection":
+            runtime.log(_summary("保护停止"))
         else:
             runtime.log(_summary("已完成"))
 

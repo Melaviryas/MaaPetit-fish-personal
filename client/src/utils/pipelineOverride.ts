@@ -535,7 +535,27 @@ function substitutePipelinePlaceholders(
  *
  * v2.3.0 覆盖顺序：global_option < resource.option < controller.option < task.option
  */
-import { isFish,runtimeOverrides } from './fishPersonal';
+import { isFish, runtimeOverrides, usesPondBase, pondSeeds, type Values } from './fishPersonal';
+
+// The registered action stays PersonalRoute, never InlandLakeFishing. Only
+// resolve the beta.8 options; do not schedule a second task or copy a node.
+export function effectiveFishOverrides(
+  task:Pick<SelectedTask,'id'|'taskName'|'optionValues'>, pi:ProjectInterface|null,
+):Values {
+  const base=runtimeOverrides(task.taskName,task.id);
+  if(!usesPondBase(task.taskName,base)||!pi?.option)return base;
+  const pond=pi.task.find(t=>t.name==='fishing_inland_lake');
+  if(!pond)return base;
+  const values=pondSeeds(base,task.optionValues);
+  const native:Record<string,unknown>[]=[];
+  for(const key of pond.option??[])collectOptionOverrides(key,values,native,pi.option);
+  const merged={...base};
+  for(const item of native){
+    const node=item[pond.entry] as {custom_action_param?:Values}|undefined;
+    if(node?.custom_action_param)Object.assign(merged,node.custom_action_param);
+  }
+  return merged;
+}
 export const generateTaskPipelineOverride = (
   selectedTask: SelectedTask,
   projectInterface: ProjectInterface | null,
@@ -640,7 +660,7 @@ export const generateTaskPipelineOverride = (
   }
 
   if (isFish(selectedTask.taskName) && projectInterface.name === 'MaaPetit' && projectInterface.task.some(t=>t.name==='fishing_summit')) {
-    overrides.push({[taskDef.entry]: {custom_action_param: runtimeOverrides(selectedTask.taskName,selectedTask.id)}});
+    overrides.push({[taskDef.entry]: {custom_action_param: effectiveFishOverrides(selectedTask,projectInterface)}});
   }
   return JSON.stringify(mergeCustomActionParameters(overrides));
 };

@@ -25,7 +25,16 @@ pub(super) enum FishingMode {
 
 impl FishingMode {
     pub(super) fn interval(task: &Value) -> Option<(Self, std::time::Duration)> {
-        let (mode, toggle, interval) = match task["taskName"].as_str()? {
+        let name = task["taskName"].as_str()?;
+        let profile = &task["personalFishing"];
+        let pond_route = name == "fishing_summit"
+            && profile["line_count"] == "single"
+            && profile["fish_side"] == "both"
+            && profile["station_sign"] == "none"
+            && profile["end_sign"] == "none"
+            && profile["detection"] == "distance";
+        let name = if pond_route { "fishing_inland_lake" } else { name };
+        let (mode, toggle, interval) = match name {
             "fishing_coastal" => (
                 Self::Coastal,
                 "CoastalFishing_IntervalNotify",
@@ -149,6 +158,7 @@ impl Summary {
         let tasks = group.ids_for_entries(&[
             "MaaPetit_CoastalFishing",
             "MaaPetit_InlandLakeFishing",
+            "MaaPetit_PersonalRoute",
             "MaaPetit_BazaarBridgeFishing",
         ]);
         self.fishing = tasks

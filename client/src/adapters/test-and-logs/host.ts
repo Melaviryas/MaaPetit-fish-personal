@@ -56,7 +56,7 @@ attach({
   read:()=>read('diagnostics'),
   save:settings=>saveSettings('diagnostics',settings),
   snapshot:params,
-  version:()=>useAppStore.getState().projectInterface?.version??'0.6.2-pre.2',
+  version:()=>useAppStore.getState().projectInterface?.version??'0.6.3-pre.1',
   display, download, open:isTauri()?openLogs:undefined, remove:removeImages,
   price:name=>{
     const info=lookupFishPriceInfo(name);

@@ -64,7 +64,7 @@ def personal_run[F: Callable[..., Any]](fn: F) -> F:
                 settings["_session"] = key if isinstance(key,str) and re.fullmatch(r"[a-f0-9]{32}",key) else uuid4().hex
                 if settings.get("scheduled") and not key and not settings.get("test_mode"):
                     snapshot = {k: v for k, v in settings.items() if not k.startswith("_")
-                                and not re.search("path|folder|directory|token|secret|password", k, re.I)
+                                and not re.search("path|folder|directory|_dir$|token|secret|password", k, re.I)
                                 and isinstance(v, (str, int, float, bool))}
                     event("start", "定时任务：已载入钓鱼参数", scheduled=snapshot)
                 else:

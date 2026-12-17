@@ -4,7 +4,7 @@ import {createPortal} from 'react-dom';
 import {mkdir, readTextFile, writeTextFile, remove} from '@tauri-apps/plugin-fs';
 import {GripHorizontal, X, Pause, Play} from 'lucide-react';
 import {getDebugDir, isTauri, joinPath} from '@/utils/paths';
-import {params,nativeModes,runtimeOverrides} from '@/utils/fishPersonal';
+import {params,nativeModes,usesPondBase,read} from '@/utils/fishPersonal';
 import {useAppStore} from '@/stores/appStore';
 import {generateTaskPipelineOverride} from '@/utils/pipelineOverride';
 import {startFishing, stopPreview, fishingBusy} from '@/services/fishingService';
@@ -12,7 +12,7 @@ import {startFishing, stopPreview, fishingBusy} from '@/services/fishingService'
 const colors={ready:'#54ffab',approach:'#ffce4d',skip:'#ff7373'};
 const labels=['鱼框','中心点','距离与判定','找鱼范围','抛竿范围','道路方向','水域边界','人物基准','默认值对照','靠岸与隔断','终点阈值','站位与瞄准'];
 interface View {
-  frozen?:boolean;params?:{warn:number;slow:number;turn:number;margin:number;shore:number;offset:number;confidence:number};
+  frozen?:boolean;pondBase?:boolean;params?:{warn:number;slow:number;turn:number;margin:number;shore:number;offset:number;confidence:number};
   distance?:number|null; banks?:([number,number,number]|null)[]; stand?:number[]|null; aim?:number[]|null;
   stamp:number; key:string; image:string; phase:string; heading:number|null; offset:number|null;
   marker:boolean; end:boolean; fishBand?:[number,number]|null; sign?:string; signY?:number|null; road:number[][]; ranges:number[]; edges:number[][][];
@@ -47,14 +47,14 @@ export function PondFrame({view:v,on}:{view:View;on:boolean[]}){
       {g&&on[9]&&<>
         <path stroke="#ffa2ff" d={'M'+(640-g.offset)+' 110v570 M'+(640+g.offset)+' 110v570'} strokeDasharray="10 8"/>
         <path stroke="#b4f8ff" d={'M'+(640-g.shore)+' 460h'+g.shore*2+'m0 -10v20 M'+(640-g.shore)+' 450v20'}/>
-        {v.banks?.map((bank,i)=>{
+        {!v.pondBase&&v.banks?.map((bank,i)=>{
           const sign=i?1:-1;
           return bank?<g key={i}><path stroke="#59ff9c" d={'M640 450h'+sign*bank[2]}/>
             {[bank[0],bank[1]-g.margin].map(y=><rect key={y} x={i?640:0} y={y} width="640" height={g.margin} fill="#ff40404d" stroke="#ff6672"/>)}</g>:
             <text key={i} x={i?902:146} y={485} fontSize="23" stroke="#281f2f" strokeWidth="5" paintOrder="stroke" fill="#ff9494">此处禁止横移</text>
         })}
       </>}
-      {g&&on[10]&&(['warn','slow','turn'] as const).map((k,i)=><g key={k} transform={'translate(0 '+(450-g[k])+')'}>
+      {!v.pondBase&&g&&on[10]&&(['warn','slow','turn'] as const).map((k,i)=><g key={k} transform={'translate(0 '+(450-g[k])+')'}>
         <path stroke={['#f7e965','#ffb266','#ff6578'][i]} d="M485 0H795"/>
         <text x={i===1?358:804} y="6" fontSize="21" fill="white" stroke="#1c293b" strokeWidth="4" paintOrder="stroke">{['预判','步行','转身'][i]} {g[k]}</text>
       </g>)}
@@ -141,9 +141,9 @@ export function PondPreview({id,mode,live,close}:{id:string;mode:string;live:boo
       if(disposed||writing)return;
       const app=useAppStore.getState();
       const task=app.instances.flatMap(i=>i.selectedTasks).find(t=>t.id===id);
-      const key=app.projectInterface?.task.find(t=>t.name===mode)?.entry;
-      const options=nativeModes.has(mode)&&app.projectInterface&&task&&key?
-        Object.assign({},...JSON.parse(generateTaskPipelineOverride(task,app.projectInterface)).map((p:any)=>p[key]?.custom_action_param),runtimeOverrides(mode,id)):params(mode,id);
+      const entry=app.projectInterface?.task.find(t=>t.name===mode)?.entry;
+      const options=(nativeModes.has(mode)||usesPondBase(mode,read(id)))&&app.projectInterface&&task&&entry?
+        Object.assign({mode},...JSON.parse(generateTaskPipelineOverride(task,app.projectInterface)).map((p:any)=>p[entry]?.custom_action_param)):params(mode,id);
       const freeze=held.current&&!live;
       const value=JSON.stringify({options,freeze});
       if(value===lastOptions&&Date.now()-last<1000)return;

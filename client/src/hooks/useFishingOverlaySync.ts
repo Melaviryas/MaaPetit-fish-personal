@@ -18,6 +18,7 @@ import { loggers } from '@/utils/logger';
 
 const FISHING_TASK_ENTRIES = new Set([
   'MaaPetit_InlandLakeFishing',
+  'MaaPetit_PersonalRoute',
   'MaaPetit_CoastalFishing',
   'MaaPetit_BazaarBridgeFishing',
 ]);

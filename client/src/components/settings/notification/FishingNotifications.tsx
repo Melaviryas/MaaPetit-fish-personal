@@ -1,3 +1,4 @@
+import {usesPondBase,read} from '@/utils/fishPersonal';
 import { useOptionalShell } from '@/components/shell/ShellContext';
 import { useTranslation } from 'react-i18next';
 import { SwitchButton } from '@/components/FormControls';
@@ -22,7 +23,7 @@ export function FishingNotifications({ language, enabled, onChange, automatic, t
   );
   const counts = new Map<string, number>();
   const intervals = instance?.selectedTasks.flatMap(task => {
-    const spec = fishingProgressSpec(task.taskName);
+    const spec = fishingProgressSpec(usesPondBase(task.taskName,read(task.id))?'fishing_inland_lake':task.taskName);
     if (!spec) return [];
     const ordinal = (counts.get(task.taskName) ?? 0) + 1;
     counts.set(task.taskName, ordinal);

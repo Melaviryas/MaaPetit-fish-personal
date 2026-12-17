@@ -1,5 +1,5 @@
 import {OptionEditor} from '@/components/OptionEditor';
-import {nativeModes,nativeOptionPage} from '@/utils/fishPersonal';
+import {nativeModes,nativeOptionPage,pondOptionPage,usesPondBase,pondSeeds,changeRoute} from '@/utils/fishPersonal';
 import {getTaskDocsPath,openDocsPage} from '@/utils/docsLinks';
 import {taskStartService,type TaskStartOptions} from '@/services/taskStartService';
 import {CircleAlert} from 'lucide-react';
@@ -26,7 +26,7 @@ const help:Record<string,string>={
  fishing_bazaar_bridge:'在星空街市的桥角附近启动。按 H 形路线依次巡逻，开启避让后会跳过其他玩家正在垂钓的区域。',
  fishing_ring:'实验方案。站在入口单白线上，面向区域中心启动。只在行进路线铺白线，中心铺向右的直角，禁行支路不铺。A 先左后右，B 只看左前方，最多尝试两次，右转后 C 先左后右。请全程看护。',
  fishing_summit_right:'参见直线折返新版设置。',
- fishing_summit:'沿耕种土路上的「绿茵场」纵线步行，起步前手动对齐。新建默认单白线、两侧、定点无、终点无、距离检测。仅右侧按行进方向判断；单线原路返回，确认返程朝向后再钓另一岸。\n\n定点无：沿途遇到合适鱼影再停车；＋：在鱼塘中心铺与纵线相交的横线，停稳后找鱼。终点无：复核自然尽头；＝：两端各铺两条与纵线分离的横线。两项可独立选择。楼梯不铺标记，短时断线不当作终点。\n\n距离检测按水面和角色距离筛选；方框检测（测试）额外限制画面高度 21%–73%。先在测试模式运行「仅巡逻」，确认路线与回程后再正式钓鱼。'
+ fishing_summit:'沿耕种土路上的「绿茵场」纵线步行，起步前手动对齐。新建默认单白线、两侧、定点无、终点无、距离检测。此组合复用原版鱼塘巡逻。木梯通行默认开，仅步行；原版平地对照请关闭木梯并使用默认参数。木梯途中找不到稳定白线或无法确认前进会保护停止。仅巡逻不抛竿，测试钓鱼请正式运行。仅右侧按行进方向判断；单线原路返回，确认返程朝向后再钓另一岸。\n\n定点无：沿途遇到合适鱼影再停车；＋：在鱼塘中心铺与纵线相交的横线，停稳后找鱼。终点无：复核自然尽头；＝：两端各铺两条与纵线分离的横线。两项可独立选择。楼梯不铺标记，短时断线不当作终点。\n\n距离检测按水面和角色距离筛选；方框检测（测试）额外限制画面高度 21%–73%。先在测试模式运行「仅巡逻」，确认路线与回程后再正式钓鱼。'
 };
 function Section({label,scope,action,children}:{label:string;scope:string;action?:React.ReactNode;children:React.ReactNode}){
  const key='fish.collapse.053:'+scope+':'+label;
@@ -125,6 +125,16 @@ export function FishWorkspace(){
    }
  },[all,inst]);
  const g=shared(),s=specific(mode,{...(task?legacy(task):{}),...read(id)});
+ const pondBase=usesPondBase(mode,s);
+ const pondKeys=pi?.task.find(t=>t.name==='fishing_inland_lake')?.option;
+ // A task created via a preset (or just switched from another variant)
+ // has no PI controls yet. Seed them before editing or sharing the card.
+ useEffect(()=>{
+   if(!pondBase||!task||!inst||!pi?.option||!pondKeys?.length||
+      pondKeys.every(k=>task.optionValues[k]!==undefined))return;
+   const optionValues=initializeAllOptionValues(pondKeys,pi.option,pondSeeds(s,task.optionValues));
+   store().updateInstance(inst.id,{selectedTasks:inst.selectedTasks.map(t=>t.id===id?{...t,optionValues}:t)});
+ },[pondBase,task,inst,pi,pondKeys]);
  const summit=foldRoute(mode),spot=mode==='fishing_spot',bridge=mode==='fishing_bazaar_bridge';
  const position=list.indexOf(inst);
  function move(delta:number){
@@ -136,10 +146,14 @@ export function FishWorkspace(){
  function write(key:string,obj:Values){
    save(key,obj);
    // The native scheduler reads the desktop configuration, not WebView storage.
-   if(inst)store().updateInstance(inst.id,{selectedTasks:[...inst.selectedTasks]});
+   const live=store().instances.find(i=>i.id===inst?.id);
+   if(live)store().updateInstance(live.id,{selectedTasks:[...live.selectedTasks]});
    refresh(n=>n+1);
  }
- function set(k:string,v:Value){if(!page)write('common',{...g,[k]:v});else write(id,{...s,[k]:v})}
+ function set(k:string,v:Value){
+   if(!page)write('common',{...g,[k]:v});
+   else write(id,changeRoute(mode,{...read(id),...s},k,v));
+ }
  function add(m:string,name:string,values:Values={},blankId?:string,original?:SavedTask['optionValues']){
    if(store().instances.some(x=>x.isRunning))return;
    const def=pi?.task.find(t=>t.name===m);
@@ -149,7 +163,9 @@ export function FishWorkspace(){
      const taskId=generateId();
      save(taskId,specific(m,values));
      const source=Object.fromEntries(Object.entries(original||{}).filter(([k])=>!!pi?.option?.[k]));
-     const optionValues=initializeAllOptionValues(def.option||[],pi?.option||{},structuredClone(source));
+     const base=usesPondBase(m,values);
+     const optionValues=initializeAllOptionValues((base?pondKeys:def.option)||[],pi?.option||{},
+       structuredClone(base?pondSeeds(values,source):source));
      store().updateInstance(key,{selectedTasks:[{id:taskId,taskName:m,enabled:true,optionValues,expanded:true}]});
    }
    store().setActiveInstance(key);open('');return key;
@@ -174,9 +190,9 @@ export function FishWorkspace(){
    (file?exportFileWithToast:exportWithToast)({...inst,selectedTasks:[task],preActions:[]},'MaaPetit','MaaPetit · '+inst.name,'',{success:'方案已导出',failed:'导出失败'},pi?.option);
    open('');
  }
- const native=nativeModes.has(mode);
- const nativeKeys=pi?.task.find(t=>t.name===mode)?.option??[];
- const visibleKeys=nativeKeys.filter(k=>nativeOptionPage(k)===page);
+ const native=pondBase||nativeModes.has(mode);
+ const nativeKeys=(pondBase?pondKeys:pi?.task.find(t=>t.name===mode)?.option)??[];
+ const visibleKeys=nativeKeys.filter(k=>(pondBase?pondOptionPage(k):nativeOptionPage(k))===page);
  async function calibrate(calibration:NonNullable<TaskStartOptions['calibration']>){
    if(running||!inst)return;
    if(!confirm(calibration==='clear_cast_aim_cache'?'确认清除独立瞄准标定缓存？':'此操作将控制游戏角色执行标定，请先确认站位并准备好鱼竿。'))return;
@@ -194,13 +210,16 @@ export function FishWorkspace(){
  }
  group.push(['auto_eat','饥饿值为 0 时自动吃食物',true],['record_harvest','统计钓获鱼类名称',true],['auto_radiant_screenshot','焕彩鱼获自动截图（实验功能）',false]);
  group.push(['auto_claim_footprints','自动领取络米足迹',false]);
- const current=!native?(page?fields(mode,page===2):group):
-   page===0?[]:fields(mode,page===2).filter(([k])=>!['auto_recover','pier_bypass_mode','route_end_mode','avoid_competition'].includes(k));
+ const current=!native?(page?fields(mode,page===2,s):group):
+   page===0?[]:fields(mode,page===2,s).filter(([k])=>!['auto_recover','pier_bypass_mode','route_end_mode','avoid_competition','line_model'].includes(k));
  function toggle(k:string,v:boolean,label:string){return <button type="button" role="switch" aria-label={label} aria-checked={v} onClick={()=>set(k,!v)} className="inline-flex items-center gap-2"><SwitchTrack checked={v}/></button>}
  function reset(full:boolean){
    const out={...s};for(const [k,,v] of current)out[k]=v;
-   if(native&&task&&inst&&pi?.option){
-     const keys=full?nativeKeys:visibleKeys;
+   // Full reset of any straight card returns to the native-based default,
+   // including its retained (currently hidden) PI controls.
+   if((native||full&&summit)&&task&&inst&&pi?.option){
+     const allKeys=full&&summit?pondKeys??[]:nativeKeys;
+     const keys=full?allKeys:visibleKeys;
      const resetKeys=new Set<string>();
      function walk(k:string){
        if(resetKeys.has(k))return;
@@ -210,7 +229,7 @@ export function FishWorkspace(){
      }
      keys.forEach(walk);
      const keep=Object.fromEntries(Object.entries(task.optionValues).filter(([k])=>!resetKeys.has(k)));
-     const optionValues=initializeAllOptionValues(nativeKeys,pi.option,keep);
+     const optionValues=initializeAllOptionValues(allKeys,pi.option,keep);
      store().updateInstance(inst.id,{selectedTasks:inst.selectedTasks.map(t=>t.id===id?{...t,optionValues}:t)});
    }
    write(id,full?specific(mode):out);open('');
@@ -220,8 +239,8 @@ export function FishWorkspace(){
       (name,values)=>add('fishing_summit',name,values));
    open('');toast.success('直线折返默认方案已就绪');
  }
- const sectionStart:Record<string,string>=page===2?{bite_timeout:'咬钩与收竿',confidence:'鱼影识别与筛选',normal:'抛竿距离',max_shore:'主动靠岸与主路定位',warn_px:'终点预判与转身',gap:'断线与卡住保护',settle:'钓后回中与对侧复查'}:
-  page===1?{line_count:'路线与标记',station_wait:'停车与路线执行'}:{auto_eat:'自动化与统计'};
+ const sectionStart:Record<string,string>=page===2?{bite_timeout:'咬钩与收竿',confidence:'鱼影识别与筛选',normal:'抛竿距离',max_shore:'主动靠岸与主路定位',warn_px:'终点预判与转身',gap:'断线与卡住保护',settle:'钓后回中与对侧复查',pond_confirm_delay:'停步复核',pond_lost_frames:'白线与终点保护',stair_up:'木梯通行保护'}:
+  page===1?{line_count:'路线与标记',station_wait:'停车与路线执行',wood_stairs:'通行与靠岸'}:{auto_eat:'自动化与统计'};
  const sections:[string,Field[]][]=[];
  for(const field of current.filter(([k])=>!(k==='cast_hold'&&!fixed||k==='skip_empty'&&fixed))){
    if(sectionStart[field[0]]||!sections.length)sections.push([sectionStart[field[0]]||(page===0?'钓鱼策略':'任务行为'),[]]);
@@ -230,13 +249,18 @@ export function FishWorkspace(){
  function renderField([k,label,v,opts,max,step]:Field){
  const val=(page?s:g)[k];
  return <div key={k} className={row}><span className="flex-1">{label}
- {k==='approach_shore'&&<small className="block text-text-muted leading-5 mt-1">开启后，角色会为够不到的鱼离线靠岸，钓完再尝试回线。关闭后跳过够不到的鱼。鱼塘巡逻默认开，直线折返默认关。</small>}
+ {k==='approach_shore'&&<small className="block text-text-muted leading-5 mt-1">开启后，角色会为够不到的鱼离线靠岸，钓完再尝试回线。关闭后跳过够不到的鱼。原版鱼塘与直线折返的单线两侧无标记距离方案默认开，其他直线方案默认关。</small>}
+ {k==='wood_stairs'&&<small className="block text-text-muted leading-5 mt-1">只在确认木梯时步行通过，重新认线后再找鱼。关闭后按原版鱼塘处理白线尽头。仅此组合生效。</small>}
+ {k==='pond_end_frames'&&<small className="block text-text-muted mt-1">自动：v4 为 2 帧，v6、v7 为 3 帧。实际掉头还须完成原版的尽头短步复核。</small>}
+ {k==='stair_up'&&<small className="block text-text-muted mt-1">{s.wood_stairs?'有前进证据才续段，所有分段共用总上限。':'木梯通行已关闭。修改下列数值不自动启用通行。'}</small>}
  {k==='detection'&&<small className="block text-text-muted leading-5 mt-1">按水面和角色距离筛选。方框额外限制画面高度 21%–73%，不改变抛竿距离。</small>}
  {k==='station_sign'&&<small className="block text-text-muted mt-1">无：沿途见鱼再停。＋：在交点停稳后找鱼。</small>}
  {k==='end_sign'&&<small className="block text-text-muted mt-1">无：确认白线自然尽头。＝：只认两道独立横线。</small>}
  </span>
  {typeof v==='boolean'?toggle(k,!!val,label):typeof v==='number'?<>
- <Numeric value={Number(val)} min={Number(opts)} max={max!} step={step} onChange={n=>set(k,n)}/>
+ {k==='pond_end_frames'?<select aria-label={label} className={input} value={Number(val)} onChange={e=>set(k,Number(e.target.value))}>
+   {[0,2,3,4,5,6,7,8,9].map(n=><option key={n} value={n}>{n||'自动'}</option>)}
+ </select>:<Numeric value={Number(val)} min={Number(opts)} max={max!} step={step} onChange={n=>set(k,n)}/>}
  <span className="text-xs text-text-muted">默认值 {v}</span><button title="恢复默认值" disabled={val===v} className="text-accent disabled:text-text-muted disabled:opacity-40" onClick={()=>set(k,v)}><RotateCcw size={14}/></button></>:
  typeof opts==='object'?<select className={input} value={String(val==='fixed'&&!spot?'center_recheck':val)} onChange={e=>set(k,e.target.value)}>{Object.entries(opts).map(([x,t])=><option key={x} value={x}>{t}</option>)}</select>:
  <input className={input} type="time" value={String(val)} onChange={e=>e.target.value&&set(k,e.target.value)}/>}
@@ -277,7 +301,7 @@ export function FishWorkspace(){
  {!task?<div className="m-auto space-y-4"><b>选择钓鱼模式</b>{newOptions(inst?.id)}</div>:<>
  <div className="px-5 pt-4 border-b border-border" style={{paddingLeft:'var(--pond-inset,1.25rem)'}}>
  <div className="flex items-center gap-2"><img src={GAME_ICONS.fish} className="w-8 h-8"/><b className="text-base truncate">{inst.name}</b><span className="text-accent">{status}</span>
- <button className={btn+' ml-auto'} title="！这是原版 MaaPetit 的教程，部分操作或设置可能与当前个人分支不同。" onClick={()=>void openDocsPage(getTaskDocsPath(mode),store().language)}><CircleAlert size={14}/>原版教程文档</button>
+ <button className={btn+' ml-auto'} title="！这是原版 MaaPetit 的教程，部分操作或设置可能与当前个人分支不同。" onClick={()=>void openDocsPage(pondBase?getTaskDocsPath('fishing_inland_lake'):getTaskDocsPath(mode),store().language)}><CircleAlert size={14}/>原版教程文档</button>
  <button className={btn} onClick={()=>open('使用说明')}><CircleHelp size={14}/>使用说明</button>
  {summit&&<><span className="h-5 border-l border-border"/><button className={btn} onClick={()=>open('示意图')}><MapIcon size={14}/>示意图</button></>}
  {(summit||mode==='fishing_ring'||mode==='fishing_inland_lake')&&<><span className="h-5 border-l border-border"/><button className={btn} aria-pressed={preview===id}
@@ -286,7 +310,8 @@ export function FishWorkspace(){
  <div className="flex gap-5">{['通用设置','方案设置','高级参数'].map((t,i)=><button key={t} className={'py-2 border-b-2 '+(i===page?'text-accent border-accent font-semibold':'border-transparent text-text-secondary')} onClick={()=>setPage(i)}>{t}</button>)}</div></div>
  <div key={id+page} style={{paddingLeft:'var(--pond-inset,1.25rem)'}} className="overflow-y-auto flex-1 min-h-0 p-5 pt-3">
  <fieldset disabled={!!running} className="min-w-0">
- {native&&visibleKeys.length>0&&<Section scope={mode+':'+page} label={['停止条件与自动化','方案行为','视觉模型'][page]}>
+ {pondBase&&page===1&&<p className="text-xs leading-5 text-text-muted pt-2">鱼塘巡逻内核 · 关闭木梯并恢复上游默认参数可作平地对照。旧方案保留原值，新建方案使用上游默认值。</p>}
+ {native&&visibleKeys.length>0&&<Section scope={mode+':'+page} label={pondBase?['停止条件、策略与自动化','路线执行与日照','视觉模型'][page]:['停止条件与自动化','方案行为','视觉模型'][page]}>
   {visibleKeys.map(k=><OptionEditor key={k} instanceId={inst.id} taskId={id} optionKey={k} value={task.optionValues[k]} disabled={!!running}/>)}
  </Section>}
  {page===2&&native&&!bridge&&<Section label="独立瞄准 · 实验标定" scope={mode}>
@@ -318,7 +343,8 @@ export function FishWorkspace(){
    <div className="mt-3 text-text-secondary">白昼 {Number(String(g.sunset).slice(0,2))-Number(String(g.sunrise).slice(0,2))} 小时 · 夜晚 {24-Number(String(g.sunset).slice(0,2))+Number(String(g.sunrise).slice(0,2))} 小时</div>
    <p className="text-xs mt-1 text-text-muted">请与气象钟当前生效的时间保持一致。游戏内修改于次日 06:00 后生效。</p>
  </Section>}
- {page===2&&summit&&<p className="text-xs text-text-muted pt-4">按 1280 × 720 画面计算。步行距离至少比掉头距离大 15 px，预判距离不小于步行距离。预览显示实际生效值。</p>}
+ {page===2&&pondBase&&<p className="text-xs text-text-muted pt-4">像素按 1280 × 720 归一化画面计算。参数按本方案保存。仅巡逻不验证抛竿。</p>}
+ {page===2&&summit&&!pondBase&&<p className="text-xs text-text-muted pt-4">按 1280 × 720 画面计算。步行距离至少比掉头距离大 15 px，预判距离不小于步行距离。预览显示实际生效值。</p>}
  {(native||page>0)&&<div className="flex gap-2 pt-5 flex-wrap"><button className={btn} onClick={()=>{if(confirm('仅恢复「'+inst.name+'」当前页的默认值？其他方案不变。'))reset(false)}}>恢复当前页默认值</button><button className={btn} onClick={()=>open('恢复当前方案默认值')}>恢复当前方案默认值</button></div>}
  </fieldset></div></>}</section></div>
  <FishingLogs open={logsOpen} toggle={toggleLogs}/>

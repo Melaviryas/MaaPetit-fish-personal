@@ -1,7 +1,7 @@
 name: Personal Windows x64
 on:
   push:
-    branches: ['main', 'personal-v0.6.2-pre.1', 'personal-v0.6.2-pre.2']
+    branches: ['main', 'personal-v0.6.2-pre.1', 'personal-v0.6.2-pre.2', 'personal-v0.6.3-pre.1']
 permissions:
   contents: read
 jobs:
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           version=$(python3 -c 'import json; print(json.load(open("interface.json"))["version"])')
-          [[ "$version" = 0.6.2-pre.1 || "$version" = 0.6.2-pre.2 ]]
+          [[ "$version" = 0.6.2-pre.1 || "$version" = 0.6.2-pre.2 || "$version" = 0.6.3-pre.1 ]]
           branch="personal-v$version"
           tag="v$version"
           test -s "releases/$tag.md"

@@ -60,6 +60,7 @@ def bridge_route(runtime: Runtime) -> bool:
 
 def pond_route(runtime: Runtime, options: dict[str,Any]) -> bool:
     from maapetit.agent.action import inland_lake_fishing as m
+    from maapetit.agent.navigation.pond_stairs import PondStairs, end_frames, is_pond_route
     adapter = runtime._foreground_input()
     model = m.normalize_inland_line_model(options.get("line_model"))
     net, active, _ = m._resolve_inland_segmenter(model, inland_segmenter=None,
@@ -73,7 +74,10 @@ def pond_route(runtime: Runtime, options: dict[str,Any]) -> bool:
         return m.plan_white_line_contour_2d(frame,seg_white_line_mask=mask,
             preferred_side_sign=patrol.preferred_side_sign,fuse_cv_white_line=active=="v4")
     patrol = m._ContinuousLinePatrol(plan_fn=plan, camera_move_fn=m.relative_camera,
-        sunrise_h=rise, sunset_h=sunset,dead_end_confirm_ticks=2 if active=="v4" else m.DEAD_END_CONFIRM_TICKS)
+        sunrise_h=rise, sunset_h=sunset,dead_end_confirm_ticks=end_frames(active, m.DEAD_END_CONFIRM_TICKS))
+    stairs = PondStairs.for_run(options)
+    if is_pond_route(options):
+        runtime.log(f"仅巡逻 · 直线折返使用鱼塘白线规划，木梯通行{'开' if stairs else '关'}，不找鱼、不抛竿。")
     turns = 0
     try:
         ok, reason, _, _ = patrol.startup(runtime,adapter,align_camera=align)
@@ -83,7 +87,16 @@ def pond_route(runtime: Runtime, options: dict[str,Any]) -> bool:
         while not runtime.stopped:
             patrol.refresh_lighting()
             frame = runtime.capture()
+            if frame is None:
+                runtime.log("仅巡逻停止：未取得有效画面。")
+                return False
             view = plan(frame)
+            if stairs is not None:
+                action = stairs.step(runtime, adapter, patrol, frame, view, task_time.monotonic())
+                if action == "stop":
+                    return False
+                if action != "pass":
+                    continue
             status,_ = patrol.step(runtime,adapter,frame,view,now=task_time.monotonic(),
                 align_camera=align,loop_at_end=turn,has_fish_candidate=False,enable_sprint=bool(options.get("enable_sprint",True)))
             personal.trace(f"仅巡逻 · {status} · 偏移 {view.dist_to_line_px:.0f}px",periodic=True)

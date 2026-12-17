@@ -65,10 +65,10 @@ export function DiagnosticActions({run}:{run?:Run}){
 }
 
 function Sheet({title,children,close}:{title:string;children:ReactNode;close:()=>void}){
- return <div className="fixed inset-0 z-[201] bg-black/35 flex items-center justify-end" onClick={close}>
-   <div role="dialog" aria-modal="true" aria-label={title} className="h-full max-w-full w-[550px] shadow-xl overflow-auto bg-bg-panel text-text-primary p-5 space-y-4" onClick={e=>e.stopPropagation()}>
-    <div className="flex items-center"><h3 className="mr-auto font-semibold text-base">{title}</h3><button className={btn} onClick={close}>关闭</button></div>
-    {children}
+ return <div className="fixed inset-x-0 bottom-0 top-[var(--mp-titlebar-height,0px)] z-[201] bg-black/35 flex items-center justify-end" onClick={close}>
+   <div role="dialog" aria-modal="true" aria-label={title} className="h-full max-w-full w-[550px] shadow-xl flex flex-col overflow-hidden bg-bg-panel text-text-primary" onClick={e=>e.stopPropagation()}>
+    <div className="shrink-0 flex items-center px-5 py-4"><h3 className="mr-auto font-semibold text-base">{title}</h3><button className={btn} onClick={close}>关闭</button></div>
+    <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 space-y-4">{children}</div>
    </div>
  </div>
 }

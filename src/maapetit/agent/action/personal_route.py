@@ -35,6 +35,7 @@ from maapetit.agent.claim_assist import (
 )
 from maapetit.agent.navigation.summit import BankReview, Recenter, SummitGuard, lane_heading, summit_plan
 from maapetit.agent import personal, pond_preview
+from maapetit.agent.navigation.pond_stairs import is_pond_route, pond_options
 from maapetit.agent.navigation.summit import EndApproach, reverse_lock, safe_bank, bank_geometry
 from maapetit.agent.client_config import parse_custom_param
 from maapetit.agent.coastal_ai import get_fish_detector
@@ -2985,6 +2986,20 @@ class PersonalRouteAction(CustomAction):
             return False
         runtime = Runtime(context)
         adapter = runtime._foreground_input()
+        if is_pond_route(params):
+            # Call the same action loop as the native pond; do not run a
+            # second personal_run decorator (or create a second session).
+            from maapetit.agent.action import inland_lake_fishing as pond
+            # The session wrapper has already validated the run ID. Never
+            # re-apply a caller-supplied private field over that identity.
+            settings = pond_options(personal.options() if personal.enabled() else params)
+            if personal.enabled():
+                personal.options().update(settings)
+            result = pond.run_inland_lake_fishing(
+                runtime, adapter, settings, context=context,
+                maa_task_id=getattr(getattr(argv, "task_detail", None), "task_id", None),
+            )
+            return bool(result.succeeded)
         result = run_inland_lake_fishing(runtime, adapter, params, context=context)
         return bool(result.succeeded)
 
@@ -3000,6 +3015,11 @@ class SummitTestAction(CustomAction):
     @personal.personal_run
     def run(self, context, argv) -> bool:
         options = personal.options()
+        if is_pond_route(options) and _active_personal_route(options):
+            options.update(pond_options(options))
+            if options.get("test_mode") == "route":
+                from maapetit.agent.test_and_logs_bridge import pond_route
+                return pond_route(Runtime(context), options)
         if options.get("test_mode")=="inspect":
             return pond_preview.inspect_scheme(Runtime(context,allow_background=True),options)
         if options.get("test_mode") != "route":

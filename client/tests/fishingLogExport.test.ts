@@ -13,8 +13,10 @@ it('names both diagnostics streams with the single TXT export timestamp', async 
   const stamp = fileStamp(date);
   const run: Run = { name: '钓鱼', start: date.getTime(), end: 0, paused: 0, excluded: 0,
     count: 0, priced: 0, revenue: 0, instance: 'test', session: 'test',
-    settings: {}, log: ['运行一', '运行二'], debug: ['调试'], images: [] };
+    settings: { radiant_screenshot_dir: 'local/shots', radiant_screenshot_mask_uid: true }, log: ['运行一', '运行二'], debug: ['调试'], images: [] };
   const files = unzipSync(await diagnosticZip(run, stamp));
+  expect(JSON.parse(strFromU8(files['config.json']))).toEqual({ radiant_screenshot_mask_uid: true });
+  expect(run.settings.radiant_screenshot_dir).toBe('local/shots');
   expect(Object.keys(files).sort()).toEqual([
     'config.json', 'debug_20261216_165938.txt', 'environment.json', 'log_20261216_165938.txt', 'run.json',
   ]);

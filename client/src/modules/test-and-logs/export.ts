@@ -13,6 +13,8 @@ export async function diagnosticZip(source:Run,stamp=fileStamp(new Date())){
   // Snapshot one selection before the first asynchronous read. A different
   // task may start or the user may switch tabs while the dialog is open.
   const run={...source,log:[...source.log],debug:[...source.debug],settings:structuredClone(source.settings),images:source.images.filter(name=>name.startsWith(source.session+'-')&&/^[a-f0-9]{32}-[0-3]\.jpg$/.test(name))};
+  // The live profile needs the directory, not a shareable diagnostic ZIP.
+  delete run.settings.radiant_screenshot_dir;
   const included:string[]=[];
   const files:Record<string,Uint8Array>={
     [logFilename('log',stamp)]:encodeLog(run.log),

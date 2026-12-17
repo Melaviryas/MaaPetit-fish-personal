@@ -1,4 +1,5 @@
-import { isFish, runtimeOverrides } from '@/utils/fishPersonal';
+import { isFish, usesPondBase, pondSeeds, read, save, specific } from '@/utils/fishPersonal';
+import { effectiveFishOverrides } from '@/utils/pipelineOverride';
 import { migrateSpotFlow } from '@/utils/spotFishingMigration';
 import { beginDelivery, finishDelivery } from '@/utils/notificationDeliveryHistory';
 import i18n, { getInterfaceLangKey, setLanguage as setI18nLanguage } from '@/i18n';
@@ -1578,11 +1579,22 @@ export const useAppStore = create<AppState>()(
               pi,
               get().projectInterface?.name,
             );
-            // 先恢复保存的路线，再沿实际选中的分支补齐新增的子选项。
+            // A fresh portable installation may have a saved profile but no WebView state.
+            let optionKeys=taskDef?.option;
+            let source=cleanedValues;
+            if(t.taskName==='fishing_summit' && pi?.task.some(def=>def.name==='fishing_inland_lake')){
+              const local=read(t.id);
+              const raw=Object.keys(local).length?local:t.personalFishing??{};
+              if(!Object.keys(local).length && t.personalFishing)save(t.id,specific(t.taskName,raw));
+              if(usesPondBase(t.taskName,raw)){
+                optionKeys=pi.task.find(def=>def.name==='fishing_inland_lake')?.option;
+                source=pondSeeds({...t.personalFishing,...raw},cleanedValues);
+              }
+            }
             const mergedValues =
-              taskDef?.option && pi?.option
-                ? initializeAllOptionValues(taskDef.option, pi.option, { ...cleanedValues })
-                : cleanedValues;
+              optionKeys && pi?.option
+                ? initializeAllOptionValues(optionKeys, pi.option, { ...source })
+                : source;
             return {
               id: t.id,
               taskName: t.taskName,
@@ -2789,7 +2801,7 @@ function generateConfig(): MxuConfig {
     tasks.map((t) => ({
       ...t,
       optionValues: persistOptionValues(t.optionValues, pi),
-      ...(isFish(t.taskName) ? {personalFishing: runtimeOverrides(t.taskName,t.id)} : {}),
+      ...(isFish(t.taskName) ? {personalFishing: effectiveFishOverrides(t,pi)} : {}),
     }));
   return {
     version: '1.0',

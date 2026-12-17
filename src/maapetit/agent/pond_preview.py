@@ -16,6 +16,7 @@ from maapetit.agent.inland_ai import get_inland_segmenter
 from maapetit.agent.inland_fishing_vision import (
     detect_inland_fish_shadows, filter_castable_inland_fishes, pond_decision, route_rejection,
 )
+from maapetit.agent.navigation.pond_stairs import is_pond_route, pond_options, stair_evidence
 from maapetit.agent.navigation.marked_route import requested_sign, marked_view, route_mask
 from maapetit.agent.navigation.line_contour import plan_white_line_contour_2d
 from maapetit.agent.navigation.summit import lane_heading, summit_plan, bank_geometry
@@ -78,7 +79,7 @@ def observation(frame, plan, water, seen, accepted, approach, phase, marker=None
         shift = min(params["shore"],params["offset"],max(0,geo[2]-78)) if geo and target["state"]=="approach" else 0
         stand = [round(640+side*shift),450]
         aim = [target["x"],target["y"]]
-    return dict(phase=phase,fishBand=[151,526] if opts.get("marked_route") and opts.get("detection")=="box" else None,
+    return dict(phase=phase,pondBase=is_pond_route(opts),fishBand=[151,526] if opts.get("marked_route") and opts.get("detection")=="box" else None,
                 sign=opts.get("_route_sign"),signY=opts.get("_route_sign_y"),banks=banks,params=params,stand=stand,aim=aim,
                 distance=personal.options().get("_end_px"), image=base64.b64encode(jpeg).decode("ascii"), fish=fish, edges=edges,
                 road=[[round(x),round(y)] for x,y in pts], offset=round(plan.dist_to_line_px) if pts else None,
@@ -114,7 +115,11 @@ def patrol_frame(*args):
 
 
 def inspect_frame(frame, options):
-    allowed = ("detection","station_sign","end_sign","marked_route","line_count","fish_side","station_mode","ring","candidate", "normal", "side", "lower", "summit", "target_quality", "approach_shore",
+    variant = is_pond_route(options)
+    if variant:
+        options = pond_options(options)
+        options.setdefault("confidence", 35)
+    allowed = ("mode","detection","station_sign","end_sign","marked_route","line_count","fish_side","station_mode","ring","candidate", "normal", "side", "lower", "summit", "target_quality", "approach_shore",
                "warn_px","turn_px","slow_px","max_shore","max_offset","bank_margin","confidence")
     token = personal._options.set({k:options[k] for k in allowed if k in options})
     try:
@@ -138,14 +143,19 @@ def inspect_frame(frame, options):
             personal.options()["_end_px"] = details.get("end_px")
         else:
             mask = seg.white_line_mask if seg is not None and seg.white_line_px >= 600 else None
-            plan = plan_white_line_contour_2d(frame,seg_white_line_mask=mask)
+            plan = plan_white_line_contour_2d(frame,seg_white_line_mask=mask,
+                fuse_cv_white_line=options.get("line_model") == "v4" if variant else False)
         seen = detect_inland_fish_shadows(frame, conf_fish=geometry()["confidence"]/100,water_mask=water, use_inland_seg=water is None)
         accepted = filter_castable_inland_fishes(seen,target_quality=options.get("target_quality","all"))
         if options.get("marked_route"):
             accepted = [f for f in accepted if center.found and not route_rejection(
                 f,water,center.seed_xy[0],int(options.get("fish_side")=="right"))]
+        phase = "只读调参"
+        if variant:
+            signal = stair_evidence(frame) if options.get("wood_stairs", True) else ""
+            phase += " · 鱼塘巡逻" + (f" · 木梯{signal}候选（未通行）" if signal else "")
         return observation(frame,plan,water,seen,accepted,options.get("approach_shore",not options.get("marked_route")),
-                           "只读调参",details.get("marker"))
+                           phase,details.get("marker"))
     finally:
         personal._options.reset(token)
 
@@ -205,7 +215,7 @@ def annotate_failure(frame, options):
     for i,(radius,minimum) in enumerate(zip(v["ranges"],[115,255,275,430])):
         c = [(255,219,30),(35,208,255),(25,145,255),(171,85,255)][i]
         cv2.circle(image[minimum:],(640,450-minimum),round(radius),c,2)
-    for side,bank in zip((-1,1),v["banks"]):
+    for side,bank in zip((-1,1),[] if v.get("pondBase") else v["banks"]):
         if bank:
             top,bot,edge = bank
             cv2.line(image,(640,450),(640+side*edge,450),(40,240,110),3)
@@ -217,7 +227,7 @@ def annotate_failure(frame, options):
     cv2.line(image,(640-limit,460),(640+limit,460),(255,240,180),2)
     for x in [640-g["offset"],640+g["offset"]]:
         cv2.line(image,(round(x),110),(round(x),680),(237,130,230),1)
-    for key in ("warn","slow","turn"):
+    for key in (() if is_pond_route(options) else ("warn","slow","turn")):
         y=450-round(g[key])
         cv2.line(image,(485,y),(795,y),(50,150,255),2)
         label(key+" "+str(int(g[key])),800,y)
@@ -239,8 +249,12 @@ def annotate_failure(frame, options):
         y = round(v["signY"])
         cv2.line(image,(450,y),(830,y),(90,245,105),3)
         label(f"Mark: {v['sign']}",875,y)
-    label(f"Road {v['offset']}px  yaw {v['heading']}deg   T={v['end']} distance={v['distance']}px   bank={g['shore']}  limit={g['offset']}",18,28)
-    label(f"Search / cast {v['ranges']}   confidence={g['confidence']}%   clearance={g['margin']}px",18,54)
+    if v.get("pondBase"):
+        label(f"Pond   lane {v['offset']}px   yaw {v['heading']}deg   stairs {'on' if options.get('wood_stairs',True) else 'off'}",18,28)
+        label(f"Search / cast {v['ranges']}   confidence={g['confidence']}%",18,54)
+    else:
+        label(f"Road {v['offset']}px  yaw {v['heading']}deg   T={v['end']} distance={v['distance']}px   bank={g['shore']}  limit={g['offset']}",18,28)
+        label(f"Search / cast {v['ranges']}   confidence={g['confidence']}%   clearance={g['margin']}px",18,54)
     return image
 
 
@@ -299,7 +313,7 @@ def inspect_scheme(runtime, options) -> bool:
             info = f"{scene} · 识别鱼影 {len(fish)} 个"
         else:
             view = inspect_frame(frame,options)
-            info = (f"白线偏移 {view['offset']}px" if view["road"] else "未识别白线")
+            info = view.get("phase", "只读调参") + " · " + (f"白线偏移 {view['offset']}px" if view["road"] else "未识别白线")
             info += " · "+("；".join(f"{f['distance']}px {f['reason']}" for f in view["fish"]) or "未发现鱼影")
         index += 1
         personal.trace(f"只读检测 {index} · "+info)

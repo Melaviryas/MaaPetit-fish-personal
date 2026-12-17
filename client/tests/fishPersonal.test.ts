@@ -7,8 +7,9 @@ const data=new Map<string,string>();
 vi.stubGlobal('localStorage',{getItem:(k:string)=>data.get(k),setItem:(k:string,v:string)=>data.set(k,v)});
 const mode='fishing_summit';
 const task={id:'first',taskName:mode,optionValues:{},enabled:true,expanded:false};
-test('shared settings and isolated distances reach the agent',()=>{
- save('first',{candidate:640});
+test('shared settings and isolated distances still reach the legacy right-only route',()=>{
+ save('first',{candidate:640,fish_side:'right'});
+ save('second',{fish_side:'right'});
  save('common',{amount:73,amountOff:false,minutes:120,minutesOff:false,cast_strategy:'flick_cast'});
  const config=JSON.parse(readFileSync('../tasks/Fishing.json','utf8'));
  const pi={...config,name:'MaaPetit',controller:[],resource:[]};
@@ -91,7 +92,9 @@ test('preview is a distinct terminal pipeline without fishing actions',()=>{
 });
 
 test('station options, calibration defaults and independent ring mode',()=>{
- expect(params(mode,'new')).toMatchObject({marked_route:true,line_count:'single',fish_side:'both',station_sign:'none',end_sign:'none',detection:'distance',station_wait:1,approach_shore:false,lower:520,normal:380,side:430,gap:4,gap_extension:2,frames:3,ring:false});
+ expect(params(mode,'new')).toMatchObject({marked_route:true,line_count:'single',fish_side:'both',station_sign:'none',end_sign:'none',detection:'distance',wood_stairs:true,approach_shore:true,confidence:35,lower:520,normal:355,side:395,frames:3,ring:false});
+ save('with-sign',{station_sign:'plus'});
+ expect(params(mode,'with-sign')).toMatchObject({station_wait:1,approach_shore:false,lower:520,normal:380,side:430,gap:4,gap_extension:2,frames:3});
  for(const direction_combo of ['WA/WD','WSA/WSD','SA/SD','SWA/SWD']){
    save('ring',{direction_combo});
    expect(params('fishing_ring','ring')).toMatchObject({direction_combo,ring:true,summit:true,station_mode:true});
